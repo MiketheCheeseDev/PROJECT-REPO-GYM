@@ -132,7 +132,28 @@ class BodyAndBackupTest {
         )
         backup.import(ByteArrayInputStream(v1.toString().toByteArray()))
         val bench = ExerciseRepository(db).observeAll().first().first { it.name == "Bench Press (Barbell)" }
-        assertEquals(listOf(MuscleGroup.TRICEPS, MuscleGroup.SHOULDERS), bench.secondaryMuscles)
+        assertEquals(listOf(MuscleGroup.TRICEPS, MuscleGroup.FRONT_DELTS), bench.secondaryMuscles)
+    }
+
+    /** Backups from 0.1.0 and 0.2.0 use the old muscle names. They restore with the new ones. */
+    @Test fun legacyMuscleNamesRestore() = runBlocking {
+        val custom = """{"id":500,"name":"My Row","muscle":"BACK","equipment":"CABLE","type":"WEIGHT_REPS","isCustom":true,"secondaryMuscles":["CORE","SHOULDERS"]}"""
+        val bench = """{"id":501,"name":"Bench Press (Barbell)","muscle":"CHEST","equipment":"BARBELL","type":"WEIGHT_REPS","isCustom":false,"secondaryMuscles":["TRICEPS","SHOULDERS"]}"""
+        val v1 = """{"format":"ironlog-backup","version":1,"exportedAt":1,"exercises":[$custom,$bench],"routines":[],"routineExercises":[],"routineSets":[],"workouts":[],"workoutExercises":[],"workoutSets":[]}"""
+        backup.import(ByteArrayInputStream(v1.toByteArray()))
+        val all = ExerciseRepository(db).observeAll().first()
+        val row = all.first { it.name == "My Row" }
+        assertEquals(MuscleGroup.LATS, row.muscle)
+        assertEquals(listOf(MuscleGroup.ABS, MuscleGroup.FRONT_DELTS), row.secondaryMuscles)
+        // Built-ins get the new, finer muscles from the library.
+        assertEquals(listOf(MuscleGroup.TRICEPS, MuscleGroup.FRONT_DELTS), all.first { it.name == "Bench Press (Barbell)" }.secondaryMuscles)
+    }
+
+    @Test fun newBackupsWriteNewMuscleNames() = runBlocking {
+        ExerciseRepository(db).create("My Row", MuscleGroup.UPPER_BACK, Equipment.CABLE, com.ironlog.app.data.model.ExerciseType.WEIGHT_REPS, listOf(MuscleGroup.REAR_DELTS))
+        val text = backup.encode(backup.createBackup())
+        assertTrue(text.contains("\"muscle\":\"UPPER_BACK\""))
+        assertTrue(text.contains("\"REAR_DELTS\""))
     }
 
     @Test fun zipEntriesCannotWriteOutsideThePhotoFolder() = runBlocking {

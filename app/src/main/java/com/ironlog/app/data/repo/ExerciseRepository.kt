@@ -1,5 +1,6 @@
 package com.ironlog.app.data.repo
 
+import androidx.room.withTransaction
 import com.ironlog.app.data.SeedExercises
 import com.ironlog.app.data.db.ExerciseEntity
 import com.ironlog.app.data.db.HistorySet
@@ -10,7 +11,7 @@ import com.ironlog.app.data.model.MuscleGroup
 import com.ironlog.app.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 
-class ExerciseRepository(db: IronlogDatabase) {
+class ExerciseRepository(private val db: IronlogDatabase) {
     private val dao = db.exerciseDao()
 
     fun observeAll(): Flow<List<ExerciseEntity>> = dao.observeAll()
@@ -51,24 +52,22 @@ class ExerciseRepository(db: IronlogDatabase) {
     }
 
     /**
-     * Brings the built-in exercises of an older install up to date, once per seed version, so the
-     * owner's own later edits are never overwritten. Version 2 adds secondary muscles.
+     * Brings the built-in exercises of an older install up to date, once per seed version. Version 2
+     * added secondary muscles, version 3 the finer muscles; both are covered by [retagBuiltIns].
      */
     suspend fun applySeedUpdates(settings: SettingsRepository) {
         if (settings.seedVersion() < SEED_VERSION) {
-            fillSecondaryMuscles()
+            retagBuiltIns()
             settings.setSeedVersion(SEED_VERSION)
         }
     }
 
-    /** Gives built-in exercises without secondary muscles the ones from the library. */
-    suspend fun fillSecondaryMuscles() {
-        SeedExercises.secondary.forEach { (name, muscles) ->
-            dao.fillSecondaryMuscles(name, muscles.joinToString(",") { it.name })
-        }
+    /** Gives every built-in exercise the main and secondary muscles from the library. */
+    suspend fun retagBuiltIns() = db.withTransaction {
+        SeedExercises.all.forEach { dao.updateMuscles(it.name, it.muscle, it.secondaryMuscles.joinToString(",") { m -> m.name }) }
     }
 
     private companion object {
-        const val SEED_VERSION = 2
+        const val SEED_VERSION = 3
     }
 }

@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.ironlog.app.data.model.MuscleGroup
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -34,9 +35,9 @@ interface ExerciseDao {
     @Update
     suspend fun update(exercise: ExerciseEntity)
 
-    /** Fills in secondary muscles of a built-in exercise that has none yet. */
-    @Query("UPDATE exercise SET secondaryMuscles = :muscles WHERE isCustom = 0 AND name = :name AND secondaryMuscles = ''")
-    suspend fun fillSecondaryMuscles(name: String, muscles: String)
+    /** Sets main and secondary muscles (comma separated names) of a built-in exercise. */
+    @Query("UPDATE exercise SET muscle = :muscle, secondaryMuscles = :secondary WHERE isCustom = 0 AND name = :name")
+    suspend fun updateMuscles(name: String, muscle: MuscleGroup, secondary: String)
 
     @Delete
     suspend fun delete(exercise: ExerciseEntity)

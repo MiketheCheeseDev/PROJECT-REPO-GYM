@@ -44,7 +44,7 @@ data class Backup(
 ) {
     companion object {
         const val FORMAT = "ironlog-backup"
-        const val VERSION = 2
+        const val VERSION = 3
     }
 }
 
@@ -180,8 +180,8 @@ class BackupManager(
             dao.insertPhotos(photoRows)
         }
         photos.replaceAll(stagedPhotos)
-        // Version 1 had no secondary muscles; give the built-in exercises theirs.
-        if (backup.version < 2) ExerciseRepository(db).fillSecondaryMuscles()
+        // Older backups have no or coarser muscles; give the built-in exercises the current ones.
+        if (backup.version < 3) ExerciseRepository(db).retagBuiltIns()
     }
 
     private fun summaryOf(b: Backup) =

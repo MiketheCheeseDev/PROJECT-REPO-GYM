@@ -18,7 +18,7 @@ class InsightsTest {
     private val zone = ZoneOffset.UTC
     private val bench = ExerciseEntity(
         id = 1, name = "Bench", muscle = MuscleGroup.CHEST, equipment = Equipment.BARBELL,
-        secondaryMuscles = listOf(MuscleGroup.TRICEPS, MuscleGroup.SHOULDERS),
+        secondaryMuscles = listOf(MuscleGroup.TRICEPS, MuscleGroup.FRONT_DELTS),
     )
     private val curl = ExerciseEntity(id = 2, name = "Curl", muscle = MuscleGroup.BICEPS, equipment = Equipment.DUMBBELL)
     private var nextId = 1L

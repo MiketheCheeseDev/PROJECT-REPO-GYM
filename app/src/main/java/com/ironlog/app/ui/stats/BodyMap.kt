@@ -65,7 +65,7 @@ private val head = Region(null, oval(50f, 13f, 9f, 11f), mirrored = false)
 private val hand = Region(null, oval(20.5f, 107f, 3.6f, 6.5f))
 private val knee = Region(null, oval(40.5f, 148f, 5.2f, 4.4f))
 private val foot = Region(null, oval(40f, 197f, 5.5f, 4f))
-private val shoulder = Region(MuscleGroup.SHOULDERS, pts(37f, 33f, 30f, 33.5f, 25.5f, 38f, 24f, 46f, 26.5f, 52f, 32f, 49f, 36.5f, 41f))
+private val shoulder = Region(MuscleGroup.FRONT_DELTS, pts(37f, 33f, 30f, 33.5f, 25.5f, 38f, 24f, 46f, 26.5f, 52f, 32f, 49f, 36.5f, 41f))
 private val upperArm = pts(32.5f, 52f, 26.5f, 54f, 23.5f, 62f, 23f, 71f, 26.5f, 74f, 31f, 69f, 33f, 60f)
 private val forearm = Region(MuscleGroup.FOREARMS, pts(22.5f, 76.5f, 27.5f, 76.5f, 29f, 82f, 27f, 92f, 24.5f, 99.5f, 19.5f, 99.5f, 18.5f, 90f, 19.5f, 82f))
 
@@ -77,8 +77,8 @@ private val front: List<Part> = listOf(
     Region(MuscleGroup.BICEPS, upperArm),
     forearm,
     hand,
-    Region(MuscleGroup.CORE, pts(41.5f, 58.5f, 58.5f, 58.5f, 59f, 75f, 57f, 90f, 50f, 93f, 43f, 90f, 41f, 75f), mirrored = false), // abs
-    Region(MuscleGroup.CORE, pts(39.5f, 58f, 36f, 58f, 35f, 70f, 36.5f, 83f, 40.5f, 90f, 39.8f, 75f)), // obliques
+    Region(MuscleGroup.ABS, pts(41.5f, 58.5f, 58.5f, 58.5f, 59f, 75f, 57f, 90f, 50f, 93f, 43f, 90f, 41f, 75f), mirrored = false), // abs
+    Region(MuscleGroup.OBLIQUES, pts(39.5f, 58f, 36f, 58f, 35f, 70f, 36.5f, 83f, 40.5f, 90f, 39.8f, 75f)), // obliques
     Region(null, pts(36.5f, 92f, 42f, 93f, 50f, 96f, 58f, 93f, 63.5f, 92f, 64.5f, 99f, 50f, 106f, 35.5f, 99f), mirrored = false), // hips
     Region(MuscleGroup.QUADS, pts(35.5f, 102f, 48.5f, 108f, 47.5f, 124f, 46f, 138f, 42f, 143.5f, 36f, 140f, 33.5f, 122f)),
     knee,
@@ -88,10 +88,10 @@ private val front: List<Part> = listOf(
 
 private val back: List<Part> = listOf(
     head,
-    Region(MuscleGroup.BACK, pts(50f, 22f, 44.5f, 26f, 37.5f, 32.5f, 42f, 38f, 50f, 51f, 58f, 38f, 62.5f, 32.5f, 55.5f, 26f), mirrored = false), // traps
+    Region(MuscleGroup.TRAPS, pts(50f, 22f, 44.5f, 26f, 37.5f, 32.5f, 42f, 38f, 50f, 51f, 58f, 38f, 62.5f, 32.5f, 55.5f, 26f), mirrored = false), // traps
     shoulder,
-    Region(MuscleGroup.BACK, pts(38f, 40f, 42.5f, 40.5f, 48.8f, 53f, 48.8f, 72f, 42.5f, 79f, 37.5f, 70f, 35.5f, 54f)), // lats
-    Region(MuscleGroup.BACK, pts(43.5f, 75f, 56.5f, 75f, 57.5f, 90f, 50f, 92f, 42.5f, 90f), mirrored = false), // lower back
+    Region(MuscleGroup.LATS, pts(38f, 40f, 42.5f, 40.5f, 48.8f, 53f, 48.8f, 72f, 42.5f, 79f, 37.5f, 70f, 35.5f, 54f)), // lats
+    Region(MuscleGroup.LOWER_BACK, pts(43.5f, 75f, 56.5f, 75f, 57.5f, 90f, 50f, 92f, 42.5f, 90f), mirrored = false), // lower back
     Region(MuscleGroup.TRICEPS, upperArm),
     forearm,
     hand,

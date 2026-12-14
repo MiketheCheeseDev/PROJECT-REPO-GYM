@@ -6,6 +6,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -20,9 +22,10 @@ import androidx.room.TypeConverters
         MeasurementEntity::class,
         ProgressPhotoEntity::class,
     ],
-    // Version 2 adds measurements, progress photos and secondary muscles. Every schema is exported
-    // to app/schemas; a new version needs a migration (see MigrationTest), never a wipe.
-    version = 2,
+    // Version 2 adds measurements, progress photos and secondary muscles. Version 3 splits back,
+    // shoulders and core into finer muscles. Every schema is exported to app/schemas; a new version
+    // needs a migration (see MigrationTest), never a wipe.
+    version = 3,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
@@ -37,8 +40,21 @@ abstract class IronlogDatabase : RoomDatabase() {
     companion object {
         const val NAME = "ironlog.db"
 
-        fun create(context: Context): IronlogDatabase =
-            Room.databaseBuilder(context, IronlogDatabase::class.java, NAME).build()
+        /** Back, shoulders and core became finer muscles; old values get their closest new one. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // No old muscle name is part of another, so plain text replacement is safe.
+                listOf("BACK" to "LATS", "SHOULDERS" to "FRONT_DELTS", "CORE" to "ABS").forEach { (old, new) ->
+                    db.execSQL("UPDATE exercise SET muscle = ? WHERE muscle = ?", arrayOf(new, old))
+                    db.execSQL("UPDATE exercise SET secondaryMuscles = REPLACE(secondaryMuscles, ?, ?)", arrayOf(old, new))
+                }
+            }
+        }
+
+        fun create(context: Context, name: String = NAME): IronlogDatabase =
+            Room.databaseBuilder(context, IronlogDatabase::class.java, name)
+                .addMigrations(MIGRATION_2_3)
+                .build()
 
         fun inMemory(context: Context): IronlogDatabase =
             Room.inMemoryDatabaseBuilder(context, IronlogDatabase::class.java)

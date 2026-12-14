@@ -11,6 +11,7 @@ import androidx.room.TypeConverter
 import com.ironlog.app.data.model.Equipment
 import com.ironlog.app.data.model.ExerciseType
 import com.ironlog.app.data.model.MuscleGroup
+import com.ironlog.app.data.model.muscleFromName
 import com.ironlog.app.data.model.SetType
 import kotlinx.serialization.Serializable
 
@@ -169,7 +170,14 @@ class Converters {
 
     @TypeConverter
     fun textToMuscles(text: String): List<MuscleGroup> =
-        text.split(',').mapNotNull { name -> MuscleGroup.entries.firstOrNull { it.name == name } }
+        text.split(',').mapNotNull { muscleFromName(it) }.distinct()
+
+    @TypeConverter
+    fun muscleToText(muscle: MuscleGroup): String = muscle.name
+
+    /** Old names map to their new muscle; a name no version knows reads as Other, never a crash. */
+    @TypeConverter
+    fun textToMuscle(text: String): MuscleGroup = muscleFromName(text) ?: MuscleGroup.OTHER
 }
 
 // ---- Read models (joined rows) ----

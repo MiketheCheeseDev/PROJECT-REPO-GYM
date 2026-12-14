@@ -12,6 +12,7 @@ import com.ironlog.app.data.photos.PhotoStore
 import com.ironlog.app.data.repo.BodyRepository
 import com.ironlog.app.data.repo.ExerciseRepository
 import com.ironlog.app.data.repo.WorkoutRepository
+import com.ironlog.app.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -20,7 +21,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** The owner's phone has a version 1 database with real workouts. Version 2 must keep all of it. */
+/** The owner's phone has an older database with real workouts. Every upgrade must keep all of it. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class MigrationTest {
@@ -43,7 +44,7 @@ class MigrationTest {
         helper.runMigrationsAndValidate(dbName, 2, true).close()
 
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val db = Room.databaseBuilder(context, IronlogDatabase::class.java, dbName).build()
+        val db = IronlogDatabase.create(context, dbName)
         runBlocking {
             val workout = WorkoutRepository(db).observeFinished().first().single()
             assertEquals("Morning workout", workout.workout.name)
@@ -57,9 +58,9 @@ class MigrationTest {
             assertEquals("seat 4", custom.notes)
             assertEquals(emptyList<MuscleGroup>(), exercises.get(1)!!.secondaryMuscles)
 
-            // The one-time seed update fills built-in exercises only.
-            exercises.fillSecondaryMuscles()
-            assertEquals(listOf(MuscleGroup.TRICEPS, MuscleGroup.SHOULDERS), exercises.get(1)!!.secondaryMuscles)
+            // The one-time seed update re-tags built-in exercises only.
+            exercises.retagBuiltIns()
+            assertEquals(listOf(MuscleGroup.TRICEPS, MuscleGroup.FRONT_DELTS), exercises.get(1)!!.secondaryMuscles)
             assertEquals(emptyList<MuscleGroup>(), exercises.get(2)!!.secondaryMuscles)
 
             // The new tables work.
@@ -68,6 +69,68 @@ class MigrationTest {
             val type = body.observeTypes().first().single()
             body.log(mapOf(type.id to 38.5), takenAt = 5000)
             assertEquals(38.5, body.observeMeasurements(type.id).first().single().value, 0.0)
+        }
+        db.close()
+    }
+
+    /** Version 3 renames three muscles. A custom exercise tagged with them must keep its meaning. */
+    @Test fun migrates2to3MapsOldMuscleNames() {
+        helper.createDatabase(dbName, 2).apply {
+            execSQL("INSERT INTO exercise (id, name, muscle, equipment, type, isCustom, restSeconds, notes, secondaryMuscles) VALUES (1, 'Bench Press (Barbell)', 'CHEST', 'BARBELL', 'WEIGHT_REPS', 0, NULL, '', 'TRICEPS,SHOULDERS')")
+            execSQL("INSERT INTO exercise (id, name, muscle, equipment, type, isCustom, restSeconds, notes, secondaryMuscles) VALUES (2, 'My Row', 'BACK', 'CABLE', 'WEIGHT_REPS', 1, NULL, '', 'SHOULDERS,CORE')")
+            execSQL("INSERT INTO exercise (id, name, muscle, equipment, type, isCustom, restSeconds, notes, secondaryMuscles) VALUES (3, 'My Plank', 'CORE', 'BODYWEIGHT', 'DURATION', 1, NULL, '', '')")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(dbName, 3, true, IronlogDatabase.MIGRATION_2_3).close()
+
+        val db = IronlogDatabase.create(ApplicationProvider.getApplicationContext(), dbName)
+        runBlocking {
+            val exercises = ExerciseRepository(db)
+            val row = exercises.get(2)!!
+            assertEquals(MuscleGroup.LATS, row.muscle)
+            assertEquals(listOf(MuscleGroup.FRONT_DELTS, MuscleGroup.ABS), row.secondaryMuscles)
+            assertEquals(MuscleGroup.ABS, exercises.get(3)!!.muscle)
+            assertEquals(emptyList<MuscleGroup>(), exercises.get(3)!!.secondaryMuscles)
+            assertEquals(listOf(MuscleGroup.TRICEPS, MuscleGroup.FRONT_DELTS), exercises.get(1)!!.secondaryMuscles)
+        }
+        db.close()
+    }
+
+    /** Seed version 3 gives built-in exercises their finer muscles and leaves custom ones alone. */
+    @Test fun seedVersion3RetagsBuiltInsOnly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = IronlogDatabase.inMemory(context)
+        runBlocking {
+            db.openHelper.writableDatabase.apply {
+                execSQL("INSERT INTO exercise (id, name, muscle, equipment, type, isCustom, restSeconds, notes, secondaryMuscles) VALUES (1, 'Lat Pulldown (Cable)', 'LATS', 'CABLE', 'WEIGHT_REPS', 0, NULL, '', 'BICEPS')")
+                execSQL("INSERT INTO exercise (id, name, muscle, equipment, type, isCustom, restSeconds, notes, secondaryMuscles) VALUES (2, 'Shrug (Barbell)', 'LATS', 'BARBELL', 'WEIGHT_REPS', 0, NULL, '', 'FOREARMS')")
+                execSQL("INSERT INTO exercise (id, name, muscle, equipment, type, isCustom, restSeconds, notes, secondaryMuscles) VALUES (3, 'Shrug (Barbell)', 'LATS', 'DUMBBELL', 'WEIGHT_REPS', 1, NULL, '', 'FRONT_DELTS')")
+            }
+            val settings = SettingsRepository(context)
+            settings.setSeedVersion(2)
+            val exercises = ExerciseRepository(db)
+            exercises.applySeedUpdates(settings)
+
+            assertEquals(MuscleGroup.LATS, exercises.get(1)!!.muscle)
+            assertEquals(listOf(MuscleGroup.BICEPS, MuscleGroup.UPPER_BACK), exercises.get(1)!!.secondaryMuscles)
+            assertEquals(MuscleGroup.TRAPS, exercises.get(2)!!.muscle)
+            val custom = exercises.get(3)!!
+            assertEquals(MuscleGroup.LATS, custom.muscle)
+            assertEquals(listOf(MuscleGroup.FRONT_DELTS), custom.secondaryMuscles)
+            assertEquals(3, settings.seedVersion())
+        }
+        db.close()
+    }
+
+    /** A value no version knows (a newer app's muscle, a damaged row) reads as Other, never a crash. */
+    @Test fun unknownMuscleNamesReadAsOther() {
+        val db = IronlogDatabase.inMemory(ApplicationProvider.getApplicationContext())
+        runBlocking {
+            db.openHelper.writableDatabase.execSQL("INSERT INTO exercise (id, name, muscle, equipment, type, isCustom, restSeconds, notes, secondaryMuscles) VALUES (1, 'Odd', 'NECK', 'OTHER', 'WEIGHT_REPS', 1, NULL, '', 'NECK,BICEPS')")
+            val odd = ExerciseRepository(db).get(1)!!
+            assertEquals(MuscleGroup.OTHER, odd.muscle)
+            assertEquals(listOf(MuscleGroup.BICEPS), odd.secondaryMuscles)
         }
         db.close()
     }
