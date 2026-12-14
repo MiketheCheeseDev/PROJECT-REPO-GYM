@@ -1,0 +1,168 @@
+package com.ironlog.app.data.db
+
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.Relation
+import com.ironlog.app.data.model.Equipment
+import com.ironlog.app.data.model.ExerciseType
+import com.ironlog.app.data.model.MuscleGroup
+import com.ironlog.app.data.model.SetType
+import kotlinx.serialization.Serializable
+
+@Serializable
+@Entity(tableName = "exercise")
+data class ExerciseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val muscle: MuscleGroup,
+    val equipment: Equipment,
+    val type: ExerciseType = ExerciseType.WEIGHT_REPS,
+    val isCustom: Boolean = false,
+    /** Rest after each set; null means the default from settings. */
+    val restSeconds: Int? = null,
+    val notes: String = "",
+)
+
+@Serializable
+@Entity(tableName = "routine")
+data class RoutineEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val notes: String = "",
+    val position: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Serializable
+@Entity(
+    tableName = "routine_exercise",
+    foreignKeys = [
+        ForeignKey(RoutineEntity::class, ["id"], ["routineId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(ExerciseEntity::class, ["id"], ["exerciseId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("routineId"), Index("exerciseId")],
+)
+data class RoutineExerciseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val routineId: Long,
+    val exerciseId: Long,
+    val position: Int,
+    val notes: String = "",
+    val restSeconds: Int? = null,
+)
+
+@Serializable
+@Entity(
+    tableName = "routine_set",
+    foreignKeys = [
+        ForeignKey(RoutineExerciseEntity::class, ["id"], ["routineExerciseId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("routineExerciseId")],
+)
+data class RoutineSetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val routineExerciseId: Long,
+    val position: Int,
+    val type: SetType = SetType.NORMAL,
+    val weightKg: Double? = null,
+    val reps: Int? = null,
+    val durationSec: Int? = null,
+)
+
+/** A workout with [endedAt] == null is the one in progress. There is at most one. */
+@Serializable
+@Entity(tableName = "workout", indices = [Index("startedAt")])
+data class WorkoutEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val notes: String = "",
+    val startedAt: Long,
+    val endedAt: Long? = null,
+    val routineId: Long? = null,
+)
+
+@Serializable
+@Entity(
+    tableName = "workout_exercise",
+    foreignKeys = [
+        ForeignKey(WorkoutEntity::class, ["id"], ["workoutId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(ExerciseEntity::class, ["id"], ["exerciseId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("workoutId"), Index("exerciseId")],
+)
+data class WorkoutExerciseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val workoutId: Long,
+    val exerciseId: Long,
+    val position: Int,
+    val notes: String = "",
+    val restSeconds: Int? = null,
+)
+
+@Serializable
+@Entity(
+    tableName = "workout_set",
+    foreignKeys = [
+        ForeignKey(WorkoutExerciseEntity::class, ["id"], ["workoutExerciseId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("workoutExerciseId")],
+)
+data class WorkoutSetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val workoutExerciseId: Long,
+    val position: Int,
+    val type: SetType = SetType.NORMAL,
+    val weightKg: Double? = null,
+    val reps: Int? = null,
+    val durationSec: Int? = null,
+    val done: Boolean = false,
+)
+
+// ---- Read models (joined rows) ----
+
+data class RoutineExerciseWithSets(
+    @Embedded val routineExercise: RoutineExerciseEntity,
+    @Relation(parentColumn = "exerciseId", entityColumn = "id")
+    val exercise: ExerciseEntity,
+    @Relation(parentColumn = "id", entityColumn = "routineExerciseId")
+    val sets: List<RoutineSetEntity>,
+)
+
+data class RoutineWithExercises(
+    @Embedded val routine: RoutineEntity,
+    @Relation(entity = RoutineExerciseEntity::class, parentColumn = "id", entityColumn = "routineId")
+    val exercises: List<RoutineExerciseWithSets>,
+) {
+    val orderedExercises: List<RoutineExerciseWithSets>
+        get() = exercises.sortedBy { it.routineExercise.position }
+}
+
+data class WorkoutExerciseWithSets(
+    @Embedded val workoutExercise: WorkoutExerciseEntity,
+    @Relation(parentColumn = "exerciseId", entityColumn = "id")
+    val exercise: ExerciseEntity,
+    @Relation(parentColumn = "id", entityColumn = "workoutExerciseId")
+    val sets: List<WorkoutSetEntity>,
+) {
+    val orderedSets: List<WorkoutSetEntity> get() = sets.sortedBy { it.position }
+}
+
+data class WorkoutWithExercises(
+    @Embedded val workout: WorkoutEntity,
+    @Relation(entity = WorkoutExerciseEntity::class, parentColumn = "id", entityColumn = "workoutId")
+    val exercises: List<WorkoutExerciseWithSets>,
+) {
+    val orderedExercises: List<WorkoutExerciseWithSets>
+        get() = exercises.sortedBy { it.workoutExercise.position }
+}
+
+/** One completed set of an exercise together with the workout it belongs to. */
+data class HistorySet(
+    @Embedded val set: WorkoutSetEntity,
+    val workoutId: Long,
+    val workoutName: String,
+    val startedAt: Long,
+)

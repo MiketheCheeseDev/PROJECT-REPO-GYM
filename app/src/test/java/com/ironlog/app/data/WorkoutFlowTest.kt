@@ -1,0 +1,182 @@
+package com.ironlog.app.data
+
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ironlog.app.data.backup.BackupManager
+import com.ironlog.app.data.db.IronlogDatabase
+import com.ironlog.app.data.model.DraftExercise
+import com.ironlog.app.data.model.DraftSet
+import com.ironlog.app.data.model.RoutineDraft
+import com.ironlog.app.data.model.SetType
+import com.ironlog.app.data.repo.ExerciseRepository
+import com.ironlog.app.data.repo.RoutineRepository
+import com.ironlog.app.data.repo.WorkoutRepository
+import com.ironlog.app.domain.RecordKind
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34])
+class WorkoutFlowTest {
+    private lateinit var db: IronlogDatabase
+    private var now = 1_700_000_000_000L
+    private lateinit var exercises: ExerciseRepository
+    private lateinit var workouts: WorkoutRepository
+    private lateinit var routines: RoutineRepository
+
+    @Before fun setUp() = runBlocking {
+        db = IronlogDatabase.inMemory(ApplicationProvider.getApplicationContext())
+        exercises = ExerciseRepository(db)
+        workouts = WorkoutRepository(db) { now }
+        routines = RoutineRepository(db)
+        exercises.ensureSeeded()
+    }
+
+    @After fun tearDown() = db.close()
+
+    private suspend fun bench() = exercises.observeAll().first().first { it.name == "Bench Press (Barbell)" }
+
+    /** Logs a finished workout with the given (weight, reps) sets for bench press. */
+    private suspend fun logBench(vararg sets: Pair<Double, Int>): Long {
+        val id = workouts.startEmpty()
+        workouts.addExercises(id, listOf(bench().id))
+        val we = workouts.getFull(id)!!.orderedExercises.single()
+        // first set already exists
+        repeat(sets.size - we.sets.size) { workouts.addSet(we.workoutExercise.id) }
+        val rows = workouts.getFull(id)!!.orderedExercises.single().orderedSets
+        rows.zip(sets).forEach { (row, s) ->
+            workouts.updateSet(row.copy(weightKg = s.first, reps = s.second, done = true))
+        }
+        now += 3_600_000
+        workouts.finish(id)
+        now += 86_400_000
+        return id
+    }
+
+    @Test fun seedingHappensOnce() = runBlocking {
+        val count = exercises.observeAll().first().size
+        exercises.ensureSeeded()
+        assertEquals(count, exercises.observeAll().first().size)
+        assertTrue(count > 80)
+    }
+
+    @Test fun onlyOneActiveWorkout() = runBlocking {
+        val a = workouts.startEmpty()
+        val b = workouts.startEmpty()
+        assertEquals(a, b)
+        assertEquals(a, workouts.getActive()?.id)
+    }
+
+    @Test fun finishRemovesUndoneSetsAndEmptyExercises() = runBlocking {
+        val id = workouts.startEmpty()
+        val all = exercises.observeAll().first()
+        workouts.addExercises(id, listOf(all[0].id, all[1].id))
+        val first = workouts.getFull(id)!!.orderedExercises[0]
+        workouts.addSet(first.workoutExercise.id)
+        val firstSets = workouts.getFull(id)!!.orderedExercises[0].orderedSets
+        workouts.updateSet(firstSets[0].copy(weightKg = 50.0, reps = 10, done = true))
+
+        assertTrue(workouts.hasCompletedSets(id))
+        workouts.finish(id)
+
+        val done = workouts.getFull(id)!!
+        assertNotNull(done.workout.endedAt)
+        assertEquals(1, done.exercises.size)
+        assertEquals(1, done.exercises.single().sets.size)
+        assertNull(workouts.getActive())
+    }
+
+    @Test fun newExerciseGetsAsManySetsAsLastTime() = runBlocking {
+        logBench(60.0 to 10, 80.0 to 5, 80.0 to 5)
+        val id = workouts.startEmpty()
+        workouts.addExercises(id, listOf(bench().id))
+        val sets = workouts.getFull(id)!!.orderedExercises.single().sets
+        assertEquals(3, sets.size)
+        assertTrue(sets.all { it.weightKg == null && !it.done })
+
+        val previous = workouts.previousSets(bench().id, id)
+        assertEquals(listOf(60.0, 80.0, 80.0), previous.map { it.weightKg })
+    }
+
+    @Test fun recordsAreFoundAgainstEarlierWorkouts() = runBlocking {
+        logBench(80.0 to 5)
+        val second = logBench(85.0 to 3)
+        val records = workouts.newRecordsIn(workouts.getFull(second)!!)
+        assertTrue(records.any { it.kind == RecordKind.HEAVIEST })
+
+        val first = workouts.observeFinished().first().last()
+        assertTrue(workouts.newRecordsIn(first).isEmpty())
+    }
+
+    @Test fun routineStartsWithPlannedSets() = runBlocking {
+        val b = bench()
+        val routineId = routines.save(
+            RoutineDraft(
+                name = "Push A",
+                exercises = listOf(
+                    DraftExercise(
+                        key = 1, exercise = b, restSeconds = 120,
+                        sets = listOf(DraftSet(2, SetType.WARMUP, 40.0, 10), DraftSet(3, weightKg = 80.0, reps = 5)),
+                    )
+                ),
+            )
+        )
+        val id = workouts.startFromRoutine(routineId)
+        val full = workouts.getFull(id)!!
+        assertEquals("Push A", full.workout.name)
+        val ex = full.orderedExercises.single()
+        assertEquals(120, ex.workoutExercise.restSeconds)
+        assertEquals(listOf(SetType.WARMUP, SetType.NORMAL), ex.orderedSets.map { it.type })
+        assertEquals(80.0, ex.orderedSets[1].weightKg!!, 1e-9)
+        assertFalse(ex.orderedSets.any { it.done })
+
+        // Editing the routine replaces its exercises.
+        val draft = routines.loadDraft(routineId)!!
+        routines.save(draft.copy(name = "Push B", exercises = draft.exercises.map { it.copy(sets = it.sets.take(1)) }))
+        val saved = routines.get(routineId)!!
+        assertEquals("Push B", saved.routine.name)
+        assertEquals(1, saved.exercises.single().sets.size)
+    }
+
+    @Test fun moveExerciseReorders() = runBlocking {
+        val id = workouts.startEmpty()
+        val all = exercises.observeAll().first()
+        workouts.addExercises(id, listOf(all[0].id, all[1].id, all[2].id))
+        val ids = workouts.getFull(id)!!.orderedExercises.map { it.workoutExercise.id }
+        workouts.moveExercise(id, ids[2], -1)
+        assertEquals(listOf(ids[0], ids[2], ids[1]), workouts.getFull(id)!!.orderedExercises.map { it.workoutExercise.id })
+    }
+
+    @Test fun backupRoundTripRestoresEverything() = runBlocking {
+        logBench(80.0 to 5, 80.0 to 5)
+        routines.createFromWorkout(workouts.observeFinished().first().first().workout.id, "From workout")
+        val manager = BackupManager(db)
+        val text = manager.encode(manager.createBackup())
+
+        // Wipe and restore into a fresh database.
+        val other = IronlogDatabase.inMemory(ApplicationProvider.getApplicationContext())
+        val otherManager = BackupManager(other)
+        otherManager.restore(otherManager.decode(text))
+        val restored = WorkoutRepository(other).observeFinished().first()
+        assertEquals(1, restored.size)
+        assertEquals(2, restored.single().exercises.single().sets.size)
+        assertEquals("From workout", RoutineRepository(other).observeAll().first().single().routine.name)
+        assertEquals(exercises.observeAll().first().size, ExerciseRepository(other).observeAll().first().size)
+        other.close()
+    }
+
+    @Test(expected = com.ironlog.app.data.backup.BackupException::class)
+    fun garbageIsRejected() {
+        BackupManager(db).decode("{\"hello\":1}")
+    }
+}

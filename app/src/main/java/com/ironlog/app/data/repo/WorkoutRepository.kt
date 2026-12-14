@@ -1,0 +1,180 @@
+package com.ironlog.app.data.repo
+
+import androidx.room.withTransaction
+import com.ironlog.app.data.db.ExerciseEntity
+import com.ironlog.app.data.db.IronlogDatabase
+import com.ironlog.app.data.db.WorkoutEntity
+import com.ironlog.app.data.db.WorkoutExerciseEntity
+import com.ironlog.app.data.db.WorkoutSetEntity
+import com.ironlog.app.data.db.WorkoutWithExercises
+import com.ironlog.app.data.model.SetType
+import com.ironlog.app.domain.RecordKind
+import com.ironlog.app.domain.computeRecords
+import com.ironlog.app.domain.newRecords
+import kotlinx.coroutines.flow.Flow
+import java.util.Calendar
+
+data class NewRecord(val exercise: ExerciseEntity, val kind: RecordKind)
+
+class WorkoutRepository(
+    private val db: IronlogDatabase,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val dao = db.workoutDao()
+    private val exerciseDao = db.exerciseDao()
+    private val routineDao = db.routineDao()
+
+    fun observeActive(): Flow<WorkoutEntity?> = dao.observeActive()
+
+    fun observeFull(id: Long): Flow<WorkoutWithExercises?> = dao.observeFull(id)
+
+    fun observeFinished(): Flow<List<WorkoutWithExercises>> = dao.observeFinished()
+
+    suspend fun getActive(): WorkoutEntity? = dao.getActive()
+
+    suspend fun getFull(id: Long): WorkoutWithExercises? = dao.getFull(id)
+
+    suspend fun startEmpty(): Long {
+        dao.getActive()?.let { return it.id }
+        val now = clock()
+        return dao.insertWorkout(WorkoutEntity(name = defaultName(now), startedAt = now))
+    }
+
+    /** Starts a workout pre-filled with the routine's exercises and planned sets. */
+    suspend fun startFromRoutine(routineId: Long): Long = db.withTransaction {
+        dao.getActive()?.let { return@withTransaction it.id }
+        val routine = routineDao.get(routineId)
+        val now = clock()
+        val workoutId = dao.insertWorkout(
+            WorkoutEntity(
+                name = routine?.routine?.name ?: defaultName(now),
+                notes = routine?.routine?.notes.orEmpty(),
+                startedAt = now,
+                routineId = routineId,
+            )
+        )
+        routine?.orderedExercises?.forEachIndexed { index, re ->
+            val weId = dao.insertExercise(
+                WorkoutExerciseEntity(
+                    workoutId = workoutId,
+                    exerciseId = re.exercise.id,
+                    position = index,
+                    notes = re.routineExercise.notes,
+                    restSeconds = re.routineExercise.restSeconds,
+                )
+            )
+            val planned = re.sets.sortedBy { it.position }
+            if (planned.isEmpty()) {
+                insertSetsLikeLastTime(weId, re.exercise.id, workoutId)
+            } else {
+                dao.insertSets(
+                    planned.mapIndexed { i, s ->
+                        WorkoutSetEntity(
+                            workoutExerciseId = weId,
+                            position = i,
+                            type = s.type,
+                            weightKg = s.weightKg,
+                            reps = s.reps,
+                            durationSec = s.durationSec,
+                        )
+                    }
+                )
+            }
+        }
+        workoutId
+    }
+
+    suspend fun addExercises(workoutId: Long, exerciseIds: List<Long>) = db.withTransaction {
+        var position = (dao.exercisesOf(workoutId).maxOfOrNull { it.position } ?: -1) + 1
+        for (exerciseId in exerciseIds) {
+            val weId = dao.insertExercise(
+                WorkoutExerciseEntity(workoutId = workoutId, exerciseId = exerciseId, position = position++)
+            )
+            insertSetsLikeLastTime(weId, exerciseId, workoutId)
+        }
+    }
+
+    /** Adds as many empty sets as last time (at least one), keeping last time's set types. */
+    private suspend fun insertSetsLikeLastTime(workoutExerciseId: Long, exerciseId: Long, workoutId: Long) {
+        val previous = exerciseDao.previousSets(exerciseId, workoutId)
+        val types = previous.map { it.type }.ifEmpty { listOf(SetType.NORMAL) }.take(MAX_AUTO_SETS)
+        dao.insertSets(
+            types.mapIndexed { i, type -> WorkoutSetEntity(workoutExerciseId = workoutExerciseId, position = i, type = type) }
+        )
+    }
+
+    suspend fun previousSets(exerciseId: Long, excludeWorkoutId: Long): List<WorkoutSetEntity> =
+        exerciseDao.previousSets(exerciseId, excludeWorkoutId)
+
+    suspend fun addSet(workoutExerciseId: Long): Long {
+        val sets = dao.setsOf(workoutExerciseId)
+        val position = (sets.maxOfOrNull { it.position } ?: -1) + 1
+        return dao.insertSet(WorkoutSetEntity(workoutExerciseId = workoutExerciseId, position = position))
+    }
+
+    suspend fun updateSet(set: WorkoutSetEntity) = dao.updateSet(set)
+
+    suspend fun deleteSet(setId: Long) = dao.deleteSet(setId)
+
+    suspend fun updateWorkout(workout: WorkoutEntity) = dao.updateWorkout(workout)
+
+    suspend fun updateWorkoutExercise(exercise: WorkoutExerciseEntity) = dao.updateExercise(exercise)
+
+    suspend fun removeExercise(workoutExerciseId: Long) = dao.deleteExercise(workoutExerciseId)
+
+    suspend fun replaceExercise(workoutExerciseId: Long, newExerciseId: Long) {
+        val we = dao.getExercise(workoutExerciseId) ?: return
+        dao.updateExercise(we.copy(exerciseId = newExerciseId))
+    }
+
+    /** Moves an exercise up (delta = -1) or down (delta = +1). */
+    suspend fun moveExercise(workoutId: Long, workoutExerciseId: Long, delta: Int) = db.withTransaction {
+        val list = dao.exercisesOf(workoutId).toMutableList()
+        val from = list.indexOfFirst { it.id == workoutExerciseId }
+        val to = from + delta
+        if (from < 0 || to !in list.indices) return@withTransaction
+        val item = list.removeAt(from)
+        list.add(to, item)
+        dao.updateExercises(list.mapIndexed { i, e -> e.copy(position = i) })
+    }
+
+    suspend fun hasCompletedSets(workoutId: Long): Boolean =
+        dao.getFull(workoutId)?.exercises?.any { ex -> ex.sets.any { it.done } } == true
+
+    /**
+     * Ends the workout: incomplete sets and exercises without sets are removed.
+     * Also used to save edits to a finished workout (then the end time is kept).
+     */
+    suspend fun finish(workoutId: Long) = db.withTransaction {
+        dao.deleteUndoneSets(workoutId)
+        dao.deleteEmptyExercises(workoutId)
+        val workout = dao.get(workoutId) ?: return@withTransaction
+        if (workout.endedAt == null) dao.updateWorkout(workout.copy(endedAt = clock()))
+        Unit
+    }
+
+    suspend fun delete(workoutId: Long) = dao.deleteWorkout(workoutId)
+
+    /** Records this workout beat, compared with all finished workouts that started before it. */
+    suspend fun newRecordsIn(workout: WorkoutWithExercises): List<NewRecord> =
+        workout.orderedExercises.groupBy { it.exercise.id }.flatMap { (exerciseId, entries) ->
+            val exercise = entries.first().exercise
+            val before = computeRecords(exerciseDao.historyBefore(exerciseId, workout.workout.startedAt).map { it.set })
+            val session = computeRecords(entries.flatMap { it.sets })
+            newRecords(exercise.type, before, session).map { NewRecord(exercise, it) }
+        }
+
+    private fun defaultName(timeMillis: Long): String {
+        val hour = Calendar.getInstance().apply { timeInMillis = timeMillis }.get(Calendar.HOUR_OF_DAY)
+        return when (hour) {
+            in 5..11 -> "Morning workout"
+            in 12..16 -> "Afternoon workout"
+            in 17..21 -> "Evening workout"
+            else -> "Night workout"
+        }
+    }
+
+    private companion object {
+        const val MAX_AUTO_SETS = 10
+    }
+}

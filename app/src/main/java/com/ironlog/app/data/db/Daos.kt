@@ -1,0 +1,241 @@
+package com.ironlog.app.data.db
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.Query
+import androidx.room.Transaction
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ExerciseDao {
+    @Query("SELECT * FROM exercise ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<ExerciseEntity>>
+
+    @Query("SELECT * FROM exercise ORDER BY name COLLATE NOCASE")
+    suspend fun getAll(): List<ExerciseEntity>
+
+    @Query("SELECT * FROM exercise WHERE id = :id")
+    fun observe(id: Long): Flow<ExerciseEntity?>
+
+    @Query("SELECT * FROM exercise WHERE id = :id")
+    suspend fun get(id: Long): ExerciseEntity?
+
+    @Query("SELECT COUNT(*) FROM exercise")
+    suspend fun count(): Int
+
+    @Insert
+    suspend fun insert(exercise: ExerciseEntity): Long
+
+    @Insert
+    suspend fun insertAll(exercises: List<ExerciseEntity>)
+
+    @Update
+    suspend fun update(exercise: ExerciseEntity)
+
+    @Delete
+    suspend fun delete(exercise: ExerciseEntity)
+
+    /** Completed sets of this exercise in finished workouts, oldest first. */
+    @Query(
+        """
+        SELECT ws.*, w.id AS workoutId, w.name AS workoutName, w.startedAt AS startedAt
+        FROM workout_set ws
+        JOIN workout_exercise we ON ws.workoutExerciseId = we.id
+        JOIN workout w ON we.workoutId = w.id
+        WHERE we.exerciseId = :exerciseId AND w.endedAt IS NOT NULL AND ws.done = 1
+        ORDER BY w.startedAt ASC, we.position ASC, ws.position ASC
+        """
+    )
+    fun observeHistory(exerciseId: Long): Flow<List<HistorySet>>
+
+    @Query(
+        """
+        SELECT ws.*, w.id AS workoutId, w.name AS workoutName, w.startedAt AS startedAt
+        FROM workout_set ws
+        JOIN workout_exercise we ON ws.workoutExerciseId = we.id
+        JOIN workout w ON we.workoutId = w.id
+        WHERE we.exerciseId = :exerciseId AND w.endedAt IS NOT NULL AND ws.done = 1
+            AND w.startedAt < :before
+        ORDER BY w.startedAt ASC, we.position ASC, ws.position ASC
+        """
+    )
+    suspend fun historyBefore(exerciseId: Long, before: Long): List<HistorySet>
+
+    /** Number of finished workouts that use this exercise. */
+    @Query(
+        """
+        SELECT COUNT(DISTINCT we.workoutId) FROM workout_exercise we
+        JOIN workout w ON we.workoutId = w.id
+        WHERE we.exerciseId = :exerciseId
+        """
+    )
+    suspend fun usageCount(exerciseId: Long): Int
+
+    /** Sets of the most recent finished workout that contains this exercise, excluding [excludeWorkoutId]. */
+    @Query(
+        """
+        SELECT * FROM workout_set WHERE workoutExerciseId = (
+            SELECT we.id FROM workout_exercise we
+            JOIN workout w ON we.workoutId = w.id
+            WHERE we.exerciseId = :exerciseId AND w.endedAt IS NOT NULL AND w.id != :excludeWorkoutId
+            ORDER BY w.startedAt DESC, we.position ASC
+            LIMIT 1
+        ) ORDER BY position ASC
+        """
+    )
+    suspend fun previousSets(exerciseId: Long, excludeWorkoutId: Long): List<WorkoutSetEntity>
+}
+
+@Dao
+interface RoutineDao {
+    @Transaction
+    @Query("SELECT * FROM routine ORDER BY position ASC, createdAt ASC")
+    fun observeAll(): Flow<List<RoutineWithExercises>>
+
+    @Transaction
+    @Query("SELECT * FROM routine WHERE id = :id")
+    suspend fun get(id: Long): RoutineWithExercises?
+
+    @Transaction
+    @Query("SELECT * FROM routine ORDER BY position ASC, createdAt ASC")
+    suspend fun getAll(): List<RoutineWithExercises>
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM routine")
+    suspend fun nextPosition(): Int
+
+    @Insert
+    suspend fun insertRoutine(routine: RoutineEntity): Long
+
+    @Update
+    suspend fun updateRoutine(routine: RoutineEntity)
+
+    @Query("DELETE FROM routine WHERE id = :id")
+    suspend fun deleteRoutine(id: Long)
+
+    @Insert
+    suspend fun insertExercise(exercise: RoutineExerciseEntity): Long
+
+    @Query("DELETE FROM routine_exercise WHERE routineId = :routineId")
+    suspend fun clearExercises(routineId: Long)
+
+    @Insert
+    suspend fun insertSets(sets: List<RoutineSetEntity>)
+}
+
+@Dao
+interface WorkoutDao {
+    @Query("SELECT * FROM workout WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    fun observeActive(): Flow<WorkoutEntity?>
+
+    @Query("SELECT * FROM workout WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
+    suspend fun getActive(): WorkoutEntity?
+
+    @Transaction
+    @Query("SELECT * FROM workout WHERE id = :id")
+    fun observeFull(id: Long): Flow<WorkoutWithExercises?>
+
+    @Transaction
+    @Query("SELECT * FROM workout WHERE id = :id")
+    suspend fun getFull(id: Long): WorkoutWithExercises?
+
+    @Transaction
+    @Query("SELECT * FROM workout WHERE endedAt IS NOT NULL ORDER BY startedAt DESC")
+    fun observeFinished(): Flow<List<WorkoutWithExercises>>
+
+    @Transaction
+    @Query("SELECT * FROM workout ORDER BY startedAt ASC")
+    suspend fun getAllFull(): List<WorkoutWithExercises>
+
+    @Query("SELECT * FROM workout WHERE id = :id")
+    suspend fun get(id: Long): WorkoutEntity?
+
+    @Insert
+    suspend fun insertWorkout(workout: WorkoutEntity): Long
+
+    @Update
+    suspend fun updateWorkout(workout: WorkoutEntity)
+
+    @Query("DELETE FROM workout WHERE id = :id")
+    suspend fun deleteWorkout(id: Long)
+
+    @Insert
+    suspend fun insertExercise(exercise: WorkoutExerciseEntity): Long
+
+    @Update
+    suspend fun updateExercise(exercise: WorkoutExerciseEntity)
+
+    @Update
+    suspend fun updateExercises(exercises: List<WorkoutExerciseEntity>)
+
+    @Query("SELECT * FROM workout_exercise WHERE id = :id")
+    suspend fun getExercise(id: Long): WorkoutExerciseEntity?
+
+    @Query("SELECT * FROM workout_exercise WHERE workoutId = :workoutId ORDER BY position ASC")
+    suspend fun exercisesOf(workoutId: Long): List<WorkoutExerciseEntity>
+
+    @Query("DELETE FROM workout_exercise WHERE id = :id")
+    suspend fun deleteExercise(id: Long)
+
+    @Insert
+    suspend fun insertSet(set: WorkoutSetEntity): Long
+
+    @Insert
+    suspend fun insertSets(sets: List<WorkoutSetEntity>)
+
+    @Update
+    suspend fun updateSet(set: WorkoutSetEntity)
+
+    @Update
+    suspend fun updateSets(sets: List<WorkoutSetEntity>)
+
+    @Query("SELECT * FROM workout_set WHERE id = :id")
+    suspend fun getSet(id: Long): WorkoutSetEntity?
+
+    @Query("SELECT * FROM workout_set WHERE workoutExerciseId = :workoutExerciseId ORDER BY position ASC")
+    suspend fun setsOf(workoutExerciseId: Long): List<WorkoutSetEntity>
+
+    @Query("DELETE FROM workout_set WHERE id = :id")
+    suspend fun deleteSet(id: Long)
+
+    @Query(
+        """
+        DELETE FROM workout_set WHERE done = 0 AND workoutExerciseId IN
+            (SELECT id FROM workout_exercise WHERE workoutId = :workoutId)
+        """
+    )
+    suspend fun deleteUndoneSets(workoutId: Long)
+
+    @Query(
+        """
+        DELETE FROM workout_exercise WHERE workoutId = :workoutId AND id NOT IN
+            (SELECT DISTINCT workoutExerciseId FROM workout_set)
+        """
+    )
+    suspend fun deleteEmptyExercises(workoutId: Long)
+}
+
+/** Raw table access used by backup and restore. */
+@Dao
+interface BackupDao {
+    @Query("SELECT * FROM exercise") suspend fun exercises(): List<ExerciseEntity>
+    @Query("SELECT * FROM routine") suspend fun routines(): List<RoutineEntity>
+    @Query("SELECT * FROM routine_exercise") suspend fun routineExercises(): List<RoutineExerciseEntity>
+    @Query("SELECT * FROM routine_set") suspend fun routineSets(): List<RoutineSetEntity>
+    @Query("SELECT * FROM workout") suspend fun workouts(): List<WorkoutEntity>
+    @Query("SELECT * FROM workout_exercise") suspend fun workoutExercises(): List<WorkoutExerciseEntity>
+    @Query("SELECT * FROM workout_set") suspend fun workoutSets(): List<WorkoutSetEntity>
+
+    @Insert suspend fun insertExercises(rows: List<ExerciseEntity>)
+    @Insert suspend fun insertRoutines(rows: List<RoutineEntity>)
+    @Insert suspend fun insertRoutineExercises(rows: List<RoutineExerciseEntity>)
+    @Insert suspend fun insertRoutineSets(rows: List<RoutineSetEntity>)
+    @Insert suspend fun insertWorkouts(rows: List<WorkoutEntity>)
+    @Insert suspend fun insertWorkoutExercises(rows: List<WorkoutExerciseEntity>)
+    @Insert suspend fun insertWorkoutSets(rows: List<WorkoutSetEntity>)
+
+    @Query("DELETE FROM workout") suspend fun clearWorkouts()
+    @Query("DELETE FROM routine") suspend fun clearRoutines()
+    @Query("DELETE FROM exercise") suspend fun clearExercises()
+}
