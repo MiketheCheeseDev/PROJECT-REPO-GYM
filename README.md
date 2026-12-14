@@ -1,0 +1,76 @@
+# Ironlog
+
+A personal workout tracker for Android, in the spirit of Hevy, with no paywall and nothing locked.
+Kotlin, Jetpack Compose, Room. Everything stays on the phone; backups are a JSON file you export.
+
+What it does: routines, fast set logging with "previous" values, warm-up/drop/failure sets, a rest
+timer with notification, history, personal records (heaviest weight, estimated 1RM, best set
+volume, most reps), progress charts per exercise, weekly stats, kg or lb, light/dark theme and
+accent colors. The design and the decisions behind it are in
+[docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md).
+
+## Install on your phone
+
+1. Open the newest release on GitHub (Releases on the right of the repo page) on your phone and
+   download the `.apk`.
+2. Open it. Android asks once to allow installs from your browser or file app; allow it.
+3. Later versions install the same way, over the old one, and keep all your data.
+
+An update only installs over the old app if both are signed with the same key. Keep the keystore
+file and its password somewhere safe (a password manager is ideal). If the key is lost, export a
+backup in Settings, uninstall, install the new build and import the backup.
+
+## Automatic builds
+
+Every push runs the tests and builds an APK (`.github/workflows/build.yml`). Pushes to the default
+branch publish a release, once these two repository secrets exist
+(Settings > Secrets and variables > Actions > New repository secret):
+
+| Secret | Value |
+| --- | --- |
+| `IRONLOG_KEYSTORE_BASE64` | the keystore file, base64 encoded (`base64 -w0 ironlog-release.keystore`) |
+| `IRONLOG_KEYSTORE_PASSWORD` | the keystore password (store and key use the same one) |
+
+The keystore must never be committed: this repo is public.
+
+## Build it yourself
+
+Needs JDK 17 or newer and the Android SDK (`sdk.dir` in `local.properties`).
+
+```bash
+./gradlew assembleDebug
+```
+
+The debug build installs as "Ironlog Debug" next to the real app, so trying a change never touches
+your real data. A release build signed with your key:
+
+```bash
+IRONLOG_KEYSTORE_FILE=/path/to/ironlog-release.keystore IRONLOG_KEYSTORE_PASSWORD=... ./gradlew assembleRelease
+```
+
+## Tests
+
+```bash
+./gradlew testDebugUnitTest
+```
+
+Unit tests cover the calculations, records, stats and the workout flow against a real Room
+database (Robolectric). A screenshot tour taps through every screen with sample data and writes
+PNGs to `app/build/screenshots`:
+
+```bash
+./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTour*'
+```
+
+## Customizing
+
+- Built-in exercises: `app/src/main/java/com/ironlog/app/data/SeedExercises.kt` (seeded only into
+  an empty database, so on an existing install add new ones in the app instead)
+- Colors, spacing, type: `app/src/main/java/com/ironlog/app/ui/theme/Theme.kt`
+- Accent colors offered in Settings: `Accent` in `app/src/main/java/com/ironlog/app/data/model/Enums.kt`
+- Default settings: `app/src/main/java/com/ironlog/app/data/settings/SettingsRepository.kt`
+
+A change to the database schema (`data/db/Entities.kt`) needs a Room migration and a higher
+database version, or the updated app refuses to open the old database and crashes on start. Room
+writes each schema to `app/schemas`, which is what a migration is checked against. Export a backup
+before trying one.

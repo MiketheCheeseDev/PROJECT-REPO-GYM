@@ -19,26 +19,35 @@ android {
         versionName = "1.0.${System.getenv("IRONLOG_VERSION_CODE") ?: "0"}"
     }
 
-    // One fixed key for every build, so new APKs install over old ones and keep the data.
-    // This app is personal and sideloaded, so the key lives in the repo on purpose.
+    // Release builds must always be signed with the same key, or a new APK will not install over
+    // the old one. The repo is public, so the key never lives here: it comes from the environment
+    // (GitHub Actions secrets in CI, a local file on your machine). Without it, release falls back
+    // to the debug key, which is fine for trying a build but not for your phone.
+    val releaseKeystore = System.getenv("IRONLOG_KEYSTORE_FILE")?.let(::file)?.takeIf { it.isFile }
+    val releasePassword = System.getenv("IRONLOG_KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }
     signingConfigs {
-        create("ironlog") {
-            storeFile = file("ironlog.keystore")
-            storePassword = "ironlog"
-            keyAlias = "ironlog"
-            keyPassword = "ironlog"
+        if (releaseKeystore != null && releasePassword != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = releasePassword
+                keyAlias = "ironlog"
+                keyPassword = releasePassword
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("ironlog")
+            // Installs next to the real app instead of clashing with it.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("ironlog")
+            // No shrinking: the APK is only for one phone, and an R8 mistake would only show up
+            // there as a crash, since there is no device in CI to catch it.
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 

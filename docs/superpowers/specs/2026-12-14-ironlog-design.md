@@ -14,7 +14,7 @@ change anything (inside the app through settings, and in the code because it is 
 - Routines (workout templates) that pre-fill a session.
 - Exercise library with built-in exercises plus custom ones.
 - History of past workouts, per-exercise progress charts and personal records.
-- Customization in the app: units, theme, accent color, rest times, weight step, keep screen on.
+- Customization in the app: units, theme, accent color, rest times, keep screen on.
 - Data never lost: everything is written to the database as you type, plus file backup/restore.
 
 ## Non-goals
@@ -30,8 +30,10 @@ change anything (inside the app through settings, and in the code because it is 
 ## Constraints
 
 - Android only, sideloaded APK. Updates must install over the previous version without losing
-  data, so every build is signed with the same key (a project keystore committed to the repo; it
-  is only used for this personal sideloaded app).
+  data, so every release build is signed with the same key. The repo is public, so the key is
+  never committed: the build reads it from `IRONLOG_KEYSTORE_FILE` and
+  `IRONLOG_KEYSTORE_PASSWORD` (GitHub Actions secrets in CI). Debug builds use the package
+  `com.ironlog.app.debug` so they install next to the real app.
 - No emulator in the build environment; UI is checked with JVM screenshot tests.
 
 ## Approaches considered
@@ -50,9 +52,9 @@ change anything (inside the app through settings, and in the code because it is 
   "New routine". When a workout is running, a bar at the bottom shows its name and duration and
   resumes it.
 - **Active workout:** live duration, workout name, list of exercise cards. Each card: exercise
-  name, note field, set table `SET | PREVIOUS | KG | REPS | ✓`. Tapping the set number cycles
-  set type (normal, warm-up W, drop D, failure F). Ticking a set fills empty fields from
-  "previous" and starts the rest timer. Swipe or menu to delete sets. Exercise menu: reorder,
+  name, note field, set table `SET | PREVIOUS | KG | REPS | ✓`. Tapping the set number opens a menu:
+  set type (normal, warm-up W, drop D, failure F) or delete. Ticking a set fills empty fields from
+  "previous" and starts the rest timer. Exercise menu: reorder,
   replace, remove, rest time. Bottom: rest timer bar (-15s, +15s, skip). Finish shows a summary
   (duration, volume, sets, new records). Discard asks for confirmation.
 - **Exercise picker:** search + muscle group filter, multi-select, create custom exercise.
@@ -63,8 +65,8 @@ change anything (inside the app through settings, and in the code because it is 
   estimated 1RM, best set volume, most reps), charts over time, and past sessions. Custom
   exercises can be edited/deleted; any exercise can have its own rest time.
 - **Profile:** totals, workouts per week chart, streak; Settings: units (kg/lb), theme
-  (system/light/dark), accent color, dynamic color, default rest time, weight step, keep screen on,
-  rest timer vibration/sound, backup export/import (JSON file).
+  (system/light/dark), accent color, dynamic color, default rest time, keep screen on,
+  rest timer on/off, exact alarms, backup export/import (JSON file). Sound is set per channel in Android settings.
 
 ### Data
 
@@ -82,11 +84,14 @@ otherwise a normal alarm. While the app is open, the in-app bar counts down and 
 
 ### Delivery
 
-GitHub Actions builds a signed release APK on every push and attaches it to a GitHub release, so
-the newest version can be downloaded on the phone.
+GitHub Actions runs the unit tests and builds a release APK on every push. On the default branch,
+when the two signing secrets are set, it publishes a GitHub release `v1.0.<run number>` with the
+APK, so the newest version can be downloaded on the phone. Without the secrets it still builds,
+but signs with a throwaway key and publishes nothing. Release builds are not shrunk with R8:
+size does not matter for one phone, and there is no device in CI to catch an R8 crash.
 
 ## Builder's calls (made without asking, by request of the owner)
 
 - App name "Ironlog", package `com.ironlog.app`, minSdk 26 (Android 8), dark theme first.
-- About 90 built-in exercises.
+- About 100 built-in exercises.
 - Not in v1: supersets, plate calculator, body measurements, CSV export, home screen widget.
