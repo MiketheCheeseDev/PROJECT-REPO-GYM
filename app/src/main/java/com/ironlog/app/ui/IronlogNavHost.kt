@@ -59,6 +59,8 @@ import com.ironlog.app.ui.exercises.ExerciseDetailScreen
 import com.ironlog.app.ui.exercises.ExerciseEditorScreen
 import com.ironlog.app.ui.exercises.ExerciseLibraryScreen
 import com.ironlog.app.ui.exercises.ExercisePickerScreen
+import com.ironlog.app.ui.goals.GoalEditorScreen
+import com.ironlog.app.ui.goals.GoalsScreen
 import com.ironlog.app.ui.history.HistoryScreen
 import com.ironlog.app.ui.history.WorkoutDetailScreen
 import com.ironlog.app.ui.profile.ProfileScreen
@@ -97,6 +99,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class PhotoCompareRoute(val firstId: Long, val secondId: Long)
 @Serializable object StatisticsRoute
 @Serializable object CalendarRoute
+@Serializable object GoalsRoute
+@Serializable data class GoalEditorRoute(val goalId: Long = -1)
 
 /** Key under which the exercise picker hands back the chosen ids (LongArray). */
 const val PICKED_EXERCISES = "picked_exercises"
@@ -204,6 +208,9 @@ fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
                     onOpenSettings = { navController.navigate(SettingsRoute) },
                     onOpenStatistics = { navController.navigate(StatisticsRoute) },
                     onOpenCalendar = { navController.navigate(CalendarRoute) },
+                    onOpenGoals = { navController.navigate(GoalsRoute) },
+                    onAddGoal = { navController.navigate(GoalEditorRoute()) },
+                    onOpenGoal = { navController.navigate(GoalEditorRoute(it)) },
                 )
             }
             composable<ActiveWorkoutRoute> { backStack ->
@@ -287,6 +294,21 @@ fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
                 CalendarScreen(
                     onBack = { navController.popBackStack() },
                     onOpenWorkout = { navController.navigate(WorkoutDetailRoute(it)) },
+                )
+            }
+            composable<GoalsRoute> {
+                GoalsScreen(
+                    onBack = { navController.popBackStack() },
+                    onAdd = { navController.navigate(GoalEditorRoute()) },
+                    onOpen = { navController.navigate(GoalEditorRoute(it)) },
+                )
+            }
+            composable<GoalEditorRoute> { backStack ->
+                GoalEditorScreen(
+                    goalId = backStack.toRoute<GoalEditorRoute>().goalId.takeIf { it > 0 },
+                    backStackEntry = backStack,
+                    onClose = { navController.popBackStack() },
+                    onPickExercise = { navController.navigate(ExercisePickerRoute(single = true, title = "Choose exercise")) },
                 )
             }
             composable<MeasurementDetailRoute> { backStack ->

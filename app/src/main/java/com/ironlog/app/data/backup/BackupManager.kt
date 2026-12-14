@@ -2,6 +2,7 @@ package com.ironlog.app.data.backup
 
 import androidx.room.withTransaction
 import com.ironlog.app.data.db.ExerciseEntity
+import com.ironlog.app.data.db.GoalEntity
 import com.ironlog.app.data.db.IronlogDatabase
 import com.ironlog.app.data.db.MeasurementEntity
 import com.ironlog.app.data.db.MeasurementTypeEntity
@@ -41,6 +42,8 @@ data class Backup(
     val measurementTypes: List<MeasurementTypeEntity> = emptyList(),
     val measurements: List<MeasurementEntity> = emptyList(),
     val photos: List<ProgressPhotoEntity> = emptyList(),
+    // Version 3.
+    val goals: List<GoalEntity> = emptyList(),
 ) {
     companion object {
         const val FORMAT = "ironlog-backup"
@@ -82,6 +85,7 @@ class BackupManager(
             measurementTypes = dao.measurementTypes(),
             measurements = dao.measurements(),
             photos = dao.photos(),
+            goals = dao.goals(),
         )
     }
 
@@ -168,6 +172,7 @@ class BackupManager(
             dao.clearMeasurements()
             dao.clearMeasurementTypes()
             dao.clearPhotos()
+            dao.clearGoals()
             dao.insertExercises(backup.exercises)
             dao.insertRoutines(backup.routines)
             dao.insertRoutineExercises(backup.routineExercises)
@@ -178,6 +183,7 @@ class BackupManager(
             dao.insertMeasurementTypes(backup.measurementTypes)
             dao.insertMeasurements(backup.measurements)
             dao.insertPhotos(photoRows)
+            dao.insertGoals(backup.goals)
         }
         photos.replaceAll(stagedPhotos)
         // Older backups have no or coarser muscles; give the built-in exercises the current ones.

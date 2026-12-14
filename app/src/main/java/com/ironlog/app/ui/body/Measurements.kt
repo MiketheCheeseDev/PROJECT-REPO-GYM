@@ -227,8 +227,14 @@ class MeasurementDetailViewModel(private val c: AppContainer, private val typeId
     val entries: StateFlow<List<MeasurementEntity>?> =
         c.body.observeMeasurements(typeId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun add(value: Double, takenAt: Long) = viewModelScope.launch { c.body.log(mapOf(typeId to value), takenAt) }
-    fun update(row: MeasurementEntity) = viewModelScope.launch { c.body.updateMeasurement(row) }
+    fun add(value: Double, takenAt: Long) = viewModelScope.launch {
+        c.body.log(mapOf(typeId to value), takenAt)
+        c.goals.checkAchievements()
+    }
+    fun update(row: MeasurementEntity) = viewModelScope.launch {
+        c.body.updateMeasurement(row)
+        c.goals.checkAchievements()
+    }
     fun delete(id: Long) = viewModelScope.launch { c.body.deleteMeasurement(id) }
     fun rename(name: String, unit: String) {
         val t = type.value ?: return
@@ -374,7 +380,10 @@ class LogMeasurementsViewModel(private val c: AppContainer) : ViewModel() {
             types.map { it to latest[it.id] }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    suspend fun save(values: Map<Long, Double>, takenAt: Long) = c.body.log(values, takenAt)
+    suspend fun save(values: Map<Long, Double>, takenAt: Long) {
+        c.body.log(values, takenAt)
+        c.goals.checkAchievements()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -13,13 +13,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -49,14 +49,20 @@ import androidx.lifecycle.viewModelScope
 import com.ironlog.app.AppContainer
 import com.ironlog.app.data.db.RoutineWithExercises
 import com.ironlog.app.data.db.WorkoutEntity
+import com.ironlog.app.data.model.GoalKind
+import com.ironlog.app.domain.GoalProgress
 import com.ironlog.app.ui.appViewModel
-import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.EmptyState
 import com.ironlog.app.ui.components.SectionHeader
+import com.ironlog.app.ui.goals.GoalRow
+import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -65,6 +71,12 @@ class WorkoutHomeViewModel(private val c: AppContainer) : ViewModel() {
         c.routines.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val active: StateFlow<WorkoutEntity?> =
         c.workouts.observeActive().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The weekly workout goal, when one is set. */
+    val weekly: StateFlow<GoalProgress?> = c.goals.observeProgress()
+        .map { list -> list.firstOrNull { it.goal.kind == GoalKind.WEEKLY_WORKOUTS } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     suspend fun startEmpty(): Long = c.workouts.startEmpty()
     suspend fun startRoutine(id: Long): Long = c.workouts.startFromRoutine(id)
@@ -83,6 +95,7 @@ fun WorkoutHomeScreen(onOpenWorkout: (Long) -> Unit, onEditRoutine: (Long?) -> U
     val vm = appViewModel { WorkoutHomeViewModel(it) }
     val routines by vm.routines.collectAsStateWithLifecycle()
     val active by vm.active.collectAsStateWithLifecycle()
+    val weekly by vm.weekly.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     // What to start once the user has decided about the workout already running.
@@ -100,6 +113,7 @@ fun WorkoutHomeScreen(onOpenWorkout: (Long) -> Unit, onEditRoutine: (Long?) -> U
             verticalArrangement = Arrangement.spacedBy(Dimens.m),
             modifier = Modifier.fillMaxSize().padding(padding),
         ) {
+            weekly?.let { goal -> item(key = "weekly") { GoalRow(goal, modifier = Modifier.padding(top = Dimens.s)) } }
             item { SectionHeader("Quick start") }
             item {
                 Button(onClick = { start(vm::startEmpty) }, modifier = Modifier.fillMaxWidth()) {

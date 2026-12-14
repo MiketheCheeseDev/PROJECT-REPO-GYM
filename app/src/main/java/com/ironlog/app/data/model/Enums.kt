@@ -100,6 +100,9 @@ enum class SetType(val short: String, val label: String) {
 
 enum class WeightUnit(val label: String) { KG("kg"), LB("lb") }
 
+/** What a goal counts: workouts each week, a lift record, or a body measurement. */
+enum class GoalKind { WEEKLY_WORKOUTS, LIFT, MEASUREMENT }
+
 enum class ThemeMode(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
 
 /** Accent colors the user can pick in settings. */

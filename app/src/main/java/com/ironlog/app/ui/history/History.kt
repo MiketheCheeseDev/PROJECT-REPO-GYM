@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -52,13 +53,13 @@ import com.ironlog.app.AppContainer
 import com.ironlog.app.data.db.WorkoutWithExercises
 import com.ironlog.app.data.model.SetType
 import com.ironlog.app.data.repo.NewRecord
+import com.ironlog.app.domain.GoalProgress
 import com.ironlog.app.domain.completedSetCount
 import com.ironlog.app.domain.formatDuration
 import com.ironlog.app.domain.formatVolume
 import com.ironlog.app.domain.workoutVolumeKg
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
-import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.EmptyState
 import com.ironlog.app.ui.components.SectionHeader
@@ -67,15 +68,18 @@ import com.ironlog.app.ui.components.TextInputDialog
 import com.ironlog.app.ui.components.setTypeColor
 import com.ironlog.app.ui.exercises.formatDate
 import com.ironlog.app.ui.exercises.setLine
+import com.ironlog.app.ui.goals.formatGoalValue
+import com.ironlog.app.ui.goals.goalTitle
+import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 class HistoryViewModel(c: AppContainer) : ViewModel() {
     val workouts: StateFlow<List<WorkoutWithExercises>?> =
@@ -164,6 +168,12 @@ class WorkoutDetailViewModel(private val c: AppContainer, private val workoutId:
 
     suspend fun records(w: WorkoutWithExercises): List<NewRecord> = c.workouts.newRecordsIn(w)
 
+    /** Lift and body goals reached when this workout was finished. */
+    suspend fun goalsReached(w: WorkoutWithExercises): List<GoalProgress> {
+        val end = w.workout.endedAt ?: return emptyList()
+        return c.goals.reachedBetween(w.workout.startedAt, end + ReachedWindow)
+    }
+
     /** Position of this workout among all finished ones, for "Workout #12". */
     suspend fun number(w: WorkoutWithExercises): Int =
         c.workouts.countFinishedBefore(w.workout.startedAt) + 1
@@ -220,6 +230,7 @@ fun WorkoutDetailScreen(
         val w = workout ?: return@Scaffold
         val records by produceState<List<NewRecord>?>(null, w) { value = vm.records(w) }
         val number by produceState<Int?>(null, w.workout.startedAt) { value = vm.number(w) }
+        val goals by produceState(emptyList<GoalProgress>(), w, justFinished) { if (justFinished) value = vm.goalsReached(w) }
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(start = Dimens.screen, end = Dimens.screen, bottom = Dimens.xxl),
@@ -272,6 +283,9 @@ fun WorkoutDetailScreen(
                         }
                     }
                 }
+            }
+            if (goals.isNotEmpty()) {
+                item { GoalsReachedCard(goals) }
             }
             items(w.orderedExercises, key = { it.workoutExercise.id }) { e ->
                 Card(
@@ -333,5 +347,30 @@ fun WorkoutDetailScreen(
             onConfirm = { name -> vm.saveAsRoutine(name) { scope.launchUi { snackbar.showSnackbar("Routine saved") } } },
             onDismiss = { saveAsRoutine = false },
         )
+    }
+}
+
+/** Goals are marked reached a moment after the workout ends; this covers the gap. */
+private const val ReachedWindow = 10 * 60 * 1000L
+
+@Composable
+private fun GoalsReachedCard(goals: List<GoalProgress>) {
+    val unit = LocalSettings.current.unit
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+            Text(if (goals.size == 1) "Goal reached" else "Goals reached", style = MaterialTheme.typography.titleSmall)
+            goals.forEach { p ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.Flag,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(Dimens.iconSmall),
+                    )
+                    Spacer(Modifier.width(Dimens.s))
+                    Text("${goalTitle(p)}: ${formatGoalValue(p, p.goal.target, unit)}", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
     }
 }

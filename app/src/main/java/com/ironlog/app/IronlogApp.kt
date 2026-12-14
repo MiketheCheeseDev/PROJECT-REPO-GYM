@@ -7,6 +7,7 @@ import com.ironlog.app.data.db.IronlogDatabase
 import com.ironlog.app.data.photos.PhotoStore
 import com.ironlog.app.data.repo.BodyRepository
 import com.ironlog.app.data.repo.ExerciseRepository
+import com.ironlog.app.data.repo.GoalRepository
 import com.ironlog.app.data.repo.RoutineRepository
 import com.ironlog.app.data.repo.WorkoutRepository
 import com.ironlog.app.data.settings.SettingsRepository
@@ -25,6 +26,7 @@ class AppContainer(context: Context, val database: IronlogDatabase = IronlogData
     val workouts = WorkoutRepository(database)
     val settings = SettingsRepository(context)
     val body = BodyRepository(database, PhotoStore(context))
+    val goals = GoalRepository(database)
     val backup = BackupManager(database, body.photos, context.cacheDir)
     val restTimer = RestTimer(context, appScope)
 }

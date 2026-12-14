@@ -52,19 +52,19 @@ fun SurfaceCard(
 }
 
 /**
- * Picks a day up to today. Keeps the time of day of [millis], so changing the date of a photo or
- * measurement does not reorder entries of the same day.
+ * Picks a day up to today, or from today on with [future] (deadlines). Keeps the time of day of
+ * [millis], so changing the date of a photo or measurement does not reorder entries of the same day.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DatePickerDialogFor(millis: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit) {
+fun DatePickerDialogFor(millis: Long, onPick: (Long) -> Unit, onDismiss: () -> Unit, future: Boolean = false) {
     val zone = ZoneId.systemDefault()
     val original = Instant.ofEpochMilli(millis).atZone(zone)
     val todayUtc = LocalDate.now(zone).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val state = rememberDatePickerState(
         initialSelectedDateMillis = original.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayUtc
+            override fun isSelectableDate(utcTimeMillis: Long) = if (future) utcTimeMillis >= todayUtc else utcTimeMillis <= todayUtc
         },
     )
     DatePickerDialog(

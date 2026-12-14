@@ -25,32 +25,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import kotlinx.coroutines.flow.first
-import com.ironlog.app.ui.components.NumberInputDialog
-import com.ironlog.app.data.settings.standardPlates
-import com.ironlog.app.data.backup.workoutsCsv
-import com.ironlog.app.data.backup.BackupSummary
-import androidx.compose.runtime.toMutableStateList
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.TableChart
-import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material.icons.outlined.Calculate
-import com.ironlog.app.ui.components.SurfaceCard
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Alarm
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -66,16 +56,20 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -84,9 +78,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.ironlog.app.AppContainer
 import com.ironlog.app.data.backup.BackupException
+import com.ironlog.app.data.backup.BackupSummary
+import com.ironlog.app.data.backup.workoutsCsv
 import com.ironlog.app.data.model.Accent
 import com.ironlog.app.data.model.ThemeMode
 import com.ironlog.app.data.model.WeightUnit
+import com.ironlog.app.data.settings.standardPlates
 import com.ironlog.app.domain.WeekCount
 import com.ironlog.app.domain.WorkoutPoint
 import com.ironlog.app.domain.formatDecimal
@@ -100,23 +97,27 @@ import com.ironlog.app.domain.workoutVolumeKg
 import com.ironlog.app.timer.RestTimer
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
-import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.components.BarChart
 import com.ironlog.app.ui.components.ConfirmDialog
+import com.ironlog.app.ui.components.NumberInputDialog
 import com.ironlog.app.ui.components.RestTimePickerDialog
 import com.ironlog.app.ui.components.SectionHeader
 import com.ironlog.app.ui.components.StatItem
+import com.ironlog.app.ui.components.SurfaceCard
+import com.ironlog.app.ui.goals.GoalsCard
+import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
 import com.ironlog.app.ui.theme.color
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 
 data class ProfileStats(
     val workouts: Int,
@@ -150,7 +151,14 @@ private val weekLabel = DateTimeFormatter.ofPattern("d.M")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(onOpenSettings: () -> Unit, onOpenStatistics: () -> Unit, onOpenCalendar: () -> Unit) {
+fun ProfileScreen(
+    onOpenSettings: () -> Unit,
+    onOpenStatistics: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenGoals: () -> Unit,
+    onAddGoal: () -> Unit,
+    onOpenGoal: (Long) -> Unit,
+) {
     val vm = appViewModel { ProfileViewModel(it) }
     val stats by vm.stats.collectAsStateWithLifecycle()
     val unit = LocalSettings.current.unit
@@ -188,6 +196,7 @@ fun ProfileScreen(onOpenSettings: () -> Unit, onOpenStatistics: () -> Unit, onOp
             item {
                 ProfileLink(Icons.Outlined.CalendarMonth, "Calendar", "Every day you trained", onOpenCalendar)
             }
+            item { GoalsCard(onOpenAll = onOpenGoals, onAdd = onAddGoal, onOpen = onOpenGoal) }
             item {
                 SectionHeader("Last 12 weeks")
                 SurfaceCard {

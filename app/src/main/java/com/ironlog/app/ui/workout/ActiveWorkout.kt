@@ -215,6 +215,8 @@ class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) :
     suspend fun finish() {
         writes.withLock { c.workouts.finish(workoutId) }
         c.restTimer.skip()
+        // Before the summary opens, so its "Goals reached" card sees the goals this workout reached.
+        c.goals.checkAchievements()
     }
 
     suspend fun discard() {
@@ -224,7 +226,10 @@ class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) :
 
     override fun onCleared() {
         // A finished workout that was edited must not keep unticked sets.
-        if (editing) c.appScope.launch { c.workouts.finish(workoutId) }
+        if (editing) c.appScope.launch {
+            c.workouts.finish(workoutId)
+            c.goals.checkAchievements()
+        }
     }
 }
 

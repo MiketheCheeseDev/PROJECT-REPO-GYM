@@ -286,10 +286,12 @@ interface BackupDao {
     @Query("SELECT * FROM measurement_type") suspend fun measurementTypes(): List<MeasurementTypeEntity>
     @Query("SELECT * FROM measurement") suspend fun measurements(): List<MeasurementEntity>
     @Query("SELECT * FROM progress_photo") suspend fun photos(): List<ProgressPhotoEntity>
+    @Query("SELECT * FROM goal") suspend fun goals(): List<GoalEntity>
 
     @Insert suspend fun insertMeasurementTypes(rows: List<MeasurementTypeEntity>)
     @Insert suspend fun insertMeasurements(rows: List<MeasurementEntity>)
     @Insert suspend fun insertPhotos(rows: List<ProgressPhotoEntity>)
+    @Insert suspend fun insertGoals(rows: List<GoalEntity>)
 
     @Query("DELETE FROM workout") suspend fun clearWorkouts()
     @Query("DELETE FROM routine") suspend fun clearRoutines()
@@ -297,6 +299,7 @@ interface BackupDao {
     @Query("DELETE FROM measurement") suspend fun clearMeasurements()
     @Query("DELETE FROM measurement_type") suspend fun clearMeasurementTypes()
     @Query("DELETE FROM progress_photo") suspend fun clearPhotos()
+    @Query("DELETE FROM goal") suspend fun clearGoals()
 }
 
 @Dao
@@ -354,4 +357,32 @@ interface BodyDao {
 
     @Query("DELETE FROM progress_photo WHERE id = :id")
     suspend fun deletePhoto(id: Long)
+}
+
+@Dao
+interface GoalDao {
+    @Query("SELECT * FROM goal WHERE archived = 0 ORDER BY createdAt, id")
+    fun observeAll(): Flow<List<GoalEntity>>
+
+    @Query("SELECT * FROM goal WHERE archived = 0 ORDER BY createdAt, id")
+    suspend fun all(): List<GoalEntity>
+
+    @Query("SELECT * FROM goal WHERE id = :id")
+    suspend fun get(id: Long): GoalEntity?
+
+    @Insert
+    suspend fun insert(goal: GoalEntity): Long
+
+    @Update
+    suspend fun update(goal: GoalEntity)
+
+    @Delete
+    suspend fun delete(goal: GoalEntity)
+
+    /** Hides every weekly goal; there is one at a time. */
+    @Query("UPDATE goal SET archived = 1 WHERE kind = 'WEEKLY_WORKOUTS' AND archived = 0")
+    suspend fun archiveWeekly()
+
+    @Query("UPDATE goal SET achievedAt = :at WHERE id = :id AND achievedAt IS NULL")
+    suspend fun markAchieved(id: Long, at: Long)
 }

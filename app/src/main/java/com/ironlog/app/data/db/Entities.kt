@@ -10,9 +10,11 @@ import androidx.room.Relation
 import androidx.room.TypeConverter
 import com.ironlog.app.data.model.Equipment
 import com.ironlog.app.data.model.ExerciseType
+import com.ironlog.app.data.model.GoalKind
 import com.ironlog.app.data.model.MuscleGroup
 import com.ironlog.app.data.model.muscleFromName
 import com.ironlog.app.data.model.SetType
+import com.ironlog.app.domain.RecordKind
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -150,6 +152,36 @@ data class MeasurementEntity(
     val typeId: Long,
     val value: Double,
     val takenAt: Long,
+)
+
+/**
+ * A target the owner set. [target] and [startValue] are in kg for weight records, reps or seconds
+ * for the other records, the measurement's own unit for body goals, and workouts for weekly goals.
+ * A goal goes away with the exercise or measurement it is about.
+ */
+@Serializable
+@Entity(
+    tableName = "goal",
+    foreignKeys = [
+        ForeignKey(ExerciseEntity::class, ["id"], ["exerciseId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(MeasurementTypeEntity::class, ["id"], ["measurementTypeId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("exerciseId"), Index("measurementTypeId")],
+)
+data class GoalEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val kind: GoalKind,
+    val exerciseId: Long? = null,
+    val recordKind: RecordKind? = null,
+    val measurementTypeId: Long? = null,
+    val target: Double,
+    val startValue: Double = 0.0,
+    val deadline: Long? = null,
+    val createdAt: Long,
+    /** When the target was first reached. Cleared when the target is changed, so it is worked towards again. */
+    val achievedAt: Long? = null,
+    /** Replaced weekly goals are kept but no longer shown. */
+    val archived: Boolean = false,
 )
 
 /** A progress photo. The image is a file in the app's private storage, named [fileName]. */
