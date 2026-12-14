@@ -50,6 +50,22 @@ class InsightsTest {
         assertEquals(null, sets[MuscleGroup.QUADS])
     }
 
+    @Test fun muscleExercisesCountsHalfForSecondary() {
+        val w = workout("2026-12-01", bench to listOf(set(100.0, 5), set(100.0, 5), set(100.0, 5)), curl to listOf(set(15.0, 10)))
+        val byMuscle = muscleExercises(listOf(w))
+        assertEquals(listOf(bench to 1.5), byMuscle[MuscleGroup.TRICEPS])
+        assertEquals(listOf(bench to 3.0), byMuscle[MuscleGroup.CHEST])
+        assertEquals(null, byMuscle[MuscleGroup.QUADS])
+    }
+
+    @Test fun muscleExercisesSortsMostSetsFirst() {
+        val press = ExerciseEntity(id = 3, name = "Press", muscle = MuscleGroup.FRONT_DELTS, equipment = Equipment.BARBELL, secondaryMuscles = listOf(MuscleGroup.TRICEPS))
+        val pushdown = ExerciseEntity(id = 4, name = "Pushdown", muscle = MuscleGroup.TRICEPS, equipment = Equipment.CABLE)
+        val a = workout("2026-12-01", press to listOf(set(50.0, 5), set(50.0, 5)), pushdown to listOf(set(20.0, 12)))
+        val b = workout("2026-12-03", pushdown to listOf(set(20.0, 12), set(20.0, 12)))
+        assertEquals(listOf(pushdown to 3.0, press to 1.0), muscleExercises(listOf(a, b))[MuscleGroup.TRICEPS])
+    }
+
     @Test fun totalsCountWorkingSetsOnly() {
         val w = workout("2026-12-01", bench to listOf(set(60.0, 10, SetType.WARMUP), set(100.0, 5), set(100.0, 4)))
         val t = periodTotals(listOf(w, w))

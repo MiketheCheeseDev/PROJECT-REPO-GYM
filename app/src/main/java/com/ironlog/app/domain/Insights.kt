@@ -75,6 +75,31 @@ fun muscleSets(workouts: List<WorkoutWithExercises>): Map<MuscleGroup, Double> {
     return result
 }
 
+/**
+ * For each muscle, the exercises that trained it with their working sets, counted the same way as
+ * [muscleSets] (main muscle 1, secondary 0.5), most first.
+ */
+fun muscleExercises(workouts: List<WorkoutWithExercises>): Map<MuscleGroup, List<Pair<ExerciseEntity, Double>>> {
+    val sets = mutableMapOf<MuscleGroup, MutableMap<Long, Double>>()
+    val exercises = mutableMapOf<Long, ExerciseEntity>()
+    workouts.forEach { w ->
+        w.exercises.forEach { e ->
+            val n = e.sets.count { it.isWorkingSet() }
+            if (n == 0) return@forEach
+            exercises[e.exercise.id] = e.exercise
+            sets.getOrPut(e.exercise.muscle) { mutableMapOf() }.merge(e.exercise.id, n.toDouble(), Double::plus)
+            e.exercise.secondaryMuscles.filter { it != e.exercise.muscle }.distinct().forEach { m ->
+                sets.getOrPut(m) { mutableMapOf() }.merge(e.exercise.id, n * 0.5, Double::plus)
+            }
+        }
+    }
+    return sets.mapValues { (_, byId) ->
+        byId.entries
+            .sortedWith(compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { exercises.getValue(it.key).name })
+            .map { exercises.getValue(it.key) to it.value }
+    }
+}
+
 data class ExerciseUsage(val exercise: ExerciseEntity, val sets: Int, val sessions: Int)
 
 /** Exercises with the most working sets, then the most sessions. */
