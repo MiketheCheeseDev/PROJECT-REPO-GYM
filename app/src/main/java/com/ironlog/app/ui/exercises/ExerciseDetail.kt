@@ -169,21 +169,18 @@ fun ExerciseDetailScreen(exerciseId: Long, onBack: () -> Unit, onEdit: () -> Uni
             item {
                 Column {
                     Text(
-                        "${ex.muscle.label} · ${ex.equipment.label} · ${ex.type.label}",
+                        "${ex.equipment.label} · ${ex.type.label}" + if (ex.isCustom) " · Custom" else "",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (ex.secondaryMuscles.isNotEmpty()) {
-                        Text(
-                            "Also works: " + ex.secondaryMuscles.joinToString(", ") { it.label },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     if (ex.notes.isNotBlank()) {
                         Text(ex.notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Dimens.s))
                     }
                 }
+            }
+            item {
+                SectionHeader("Muscles")
+                MusclesCard(ex.muscle, ex.secondaryMuscles)
             }
             if (list.isEmpty()) {
                 item {

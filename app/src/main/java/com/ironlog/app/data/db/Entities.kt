@@ -182,6 +182,9 @@ class Converters {
 
 // ---- Read models (joined rows) ----
 
+/** How often and how recently an exercise was done in finished workouts. */
+data class ExerciseUse(val exerciseId: Long, val lastUsed: Long, val sessions: Int)
+
 data class RoutineExerciseWithSets(
     @Embedded val routineExercise: RoutineExerciseEntity,
     @Relation(parentColumn = "exerciseId", entityColumn = "id")

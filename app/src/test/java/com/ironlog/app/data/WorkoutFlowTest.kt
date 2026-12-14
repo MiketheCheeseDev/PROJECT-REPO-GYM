@@ -71,6 +71,22 @@ class WorkoutFlowTest {
         assertTrue(count > 80)
     }
 
+    @Test fun usageCountsFinishedWorkoutsOnly() = runBlocking {
+        val first = now
+        logBench(100.0 to 5)
+        val second = now
+        logBench(100.0 to 5)
+        // A running workout does not count yet.
+        val running = workouts.startEmpty()
+        workouts.addExercises(running, listOf(bench().id))
+
+        val use = exercises.observeUsage().first().single()
+        assertEquals(bench().id, use.exerciseId)
+        assertEquals(2, use.sessions)
+        assertEquals(second, use.lastUsed)
+        assertTrue(second > first)
+    }
+
     @Test fun onlyOneActiveWorkout() = runBlocking {
         val a = workouts.startEmpty()
         val b = workouts.startEmpty()

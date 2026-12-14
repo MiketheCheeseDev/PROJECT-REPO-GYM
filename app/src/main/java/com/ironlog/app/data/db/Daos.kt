@@ -42,6 +42,18 @@ interface ExerciseDao {
     @Delete
     suspend fun delete(exercise: ExerciseEntity)
 
+    /** Per exercise: start of the latest finished workout with it, and in how many it was done. */
+    @Query(
+        """
+        SELECT we.exerciseId AS exerciseId, MAX(w.startedAt) AS lastUsed, COUNT(DISTINCT w.id) AS sessions
+        FROM workout_exercise we
+        JOIN workout w ON we.workoutId = w.id
+        WHERE w.endedAt IS NOT NULL
+        GROUP BY we.exerciseId
+        """
+    )
+    fun observeUsage(): Flow<List<ExerciseUse>>
+
     /** Completed sets of this exercise in finished workouts, oldest first. */
     @Query(
         """

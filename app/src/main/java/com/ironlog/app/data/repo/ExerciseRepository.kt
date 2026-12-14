@@ -3,6 +3,7 @@ package com.ironlog.app.data.repo
 import androidx.room.withTransaction
 import com.ironlog.app.data.SeedExercises
 import com.ironlog.app.data.db.ExerciseEntity
+import com.ironlog.app.data.db.ExerciseUse
 import com.ironlog.app.data.db.HistorySet
 import com.ironlog.app.data.db.IronlogDatabase
 import com.ironlog.app.data.model.Equipment
@@ -19,6 +20,8 @@ class ExerciseRepository(private val db: IronlogDatabase) {
     fun observe(id: Long): Flow<ExerciseEntity?> = dao.observe(id)
 
     fun observeHistory(id: Long): Flow<List<HistorySet>> = dao.observeHistory(id)
+
+    fun observeUsage(): Flow<List<ExerciseUse>> = dao.observeUsage()
 
     suspend fun get(id: Long): ExerciseEntity? = dao.get(id)
 

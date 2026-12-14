@@ -16,6 +16,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -183,14 +184,31 @@ private fun smoothPath(points: List<Offset>, scale: Float, origin: Offset): Path
     return path
 }
 
+/** Part of the grid to show: all of it, or the upper or lower body for small thumbnails. */
+private enum class Band(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    WHOLE(0f, 0f, GridW, GridH),
+    UPPER(15f, 0f, 85f, 120f),
+    LOWER(15f, 90f, 85f, 214f),
+}
+
+private val LowerBody = setOf(MuscleGroup.GLUTES, MuscleGroup.QUADS, MuscleGroup.HAMSTRINGS, MuscleGroup.ADDUCTORS, MuscleGroup.CALVES)
+
+private fun bandFor(focus: MuscleGroup?): Band = when {
+    focus == null || focus !in FigureMuscles -> Band.WHOLE
+    focus in LowerBody -> Band.LOWER
+    else -> Band.UPPER
+}
+
 /** Where each view is drawn inside a canvas of [width] × [height] pixels. */
-private class FigureLayout(width: Float, height: Float, count: Int, labelSpace: Float) {
-    private val totalW = GridW * count + ViewGap * (count - 1)
-    val scale = min(width / totalW, (height - labelSpace) / GridH).coerceAtLeast(0f)
-    private val left = (width - totalW * scale) / 2
-    private val top = (height - labelSpace - GridH * scale) / 2
-    val origins: List<Offset> = (0 until count).map { Offset(left + it * (GridW + ViewGap) * scale, top) }
-    val bottom = top + GridH * scale
+private class FigureLayout(width: Float, height: Float, count: Int, labelSpace: Float, band: Band = Band.WHOLE) {
+    private val bandW = band.right - band.left
+    private val bandH = band.bottom - band.top
+    private val totalW = bandW * count + ViewGap * (count - 1)
+    val scale = min(width / totalW, (height - labelSpace) / bandH).coerceAtLeast(0f)
+    private val left = (width - totalW * scale) / 2 - band.left * scale
+    private val top = (height - labelSpace - bandH * scale) / 2 - band.top * scale
+    val origins: List<Offset> = (0 until count).map { Offset(left + it * (bandW + ViewGap) * scale, top) }
+    val bottom = top + band.bottom * scale
 
     fun toGrid(index: Int, at: Offset) = Offset((at.x - origins[index].x) / scale, (at.y - origins[index].y) / scale)
 }
@@ -205,7 +223,9 @@ fun figureShade(untrained: Color, accent: Color, intensity: Float): Color =
 /**
  * Front and/or back of a body with each muscle filled by its [intensity] (0..1). Colours fade when
  * the values change. With [onSelect], tapping a muscle reports it and tapping elsewhere reports
- * null; the [selected] muscle is outlined.
+ * null; the [selected] muscle is outlined. A [focus] muscle zooms in on the upper or lower body
+ * that holds it, for thumbnails. An empty [description] keeps the figure out of TalkBack, for
+ * places where the text next to it already says the same.
  */
 @Composable
 fun BodyFigure(
@@ -215,8 +235,10 @@ fun BodyFigure(
     selected: MuscleGroup? = null,
     onSelect: ((MuscleGroup?) -> Unit)? = null,
     showLabels: Boolean = true,
+    focus: MuscleGroup? = null,
     description: String? = null,
 ) {
+    val band = bandFor(focus)
     val scheme = MaterialTheme.colorScheme
     val untrained = scheme.surfaceContainerHighest
     val colors: Map<MuscleGroup, State<Color>> = FigureMuscles.associateWith { muscle ->
@@ -230,10 +252,10 @@ fun BodyFigure(
     val currentSelect = rememberUpdatedState(onSelect)
     val spoken = description ?: describe(intensity)
 
-    val tap = if (onSelect == null) Modifier else Modifier.pointerInput(views, showLabels) {
+    val tap = if (onSelect == null) Modifier else Modifier.pointerInput(views, showLabels, band) {
         detectTapGestures { at ->
             val labelSpace = if (showLabels) LabelSpace.toPx() else 0f
-            val layout = FigureLayout(size.width.toFloat(), size.height.toFloat(), views.size, labelSpace)
+            val layout = FigureLayout(size.width.toFloat(), size.height.toFloat(), views.size, labelSpace, band)
             val hit = views.indices.firstNotNullOfOrNull { i ->
                 val g = layout.toGrid(i, at)
                 muscleNear(views[i], g.x, g.y)
@@ -244,11 +266,12 @@ fun BodyFigure(
 
     Box(
         modifier
-            .semantics { contentDescription = spoken }
+            .then(if (spoken.isEmpty()) Modifier else Modifier.semantics { contentDescription = spoken })
             .then(tap)
+            .clipToBounds()
             .drawWithCache {
                 val labelSpace = if (showLabels) LabelSpace.toPx() else 0f
-                val layout = FigureLayout(size.width, size.height, views.size, labelSpace)
+                val layout = FigureLayout(size.width, size.height, views.size, labelSpace, band)
                 val stroke = Stroke(width = (OutlineWidth * layout.scale).coerceAtLeast(1f))
                 val selectedStroke = Stroke(width = SelectedWidth.toPx())
                 val shapes = views.mapIndexed { i, view ->

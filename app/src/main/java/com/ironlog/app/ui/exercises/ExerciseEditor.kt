@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -44,6 +45,7 @@ import com.ironlog.app.AppContainer
 import com.ironlog.app.data.db.ExerciseEntity
 import com.ironlog.app.data.model.Equipment
 import com.ironlog.app.data.model.ExerciseType
+import com.ironlog.app.data.model.MuscleArea
 import com.ironlog.app.data.model.MuscleGroup
 import com.ironlog.app.domain.formatSeconds
 import com.ironlog.app.ui.LocalSettings
@@ -169,15 +171,12 @@ fun ExerciseEditorScreen(exerciseId: Long?, onClose: () -> Unit, onCreated: (Lon
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            SectionHeader("Muscle group")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
-                MuscleGroup.entries.forEach { m ->
-                    FilterChip(
-                        selected = form.muscle == m,
-                        onClick = { vm.edit { it.copy(muscle = m, secondary = it.secondary - m) } },
-                        label = { Text(m.label) },
-                    )
-                }
+            SectionHeader("Muscles")
+            MusclesCard(form.muscle, form.secondary, figureHeight = PreviewHeight)
+
+            SectionHeader("Main muscle")
+            MuscleChoices(muscles = MuscleGroup.entries, isOn = { it == form.muscle }) { m ->
+                vm.edit { it.copy(muscle = m, secondary = it.secondary - m) }
             }
 
             SectionHeader("Also works")
@@ -186,15 +185,8 @@ fun ExerciseEditorScreen(exerciseId: Long?, onClose: () -> Unit, onCreated: (Lon
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
-                MuscleGroup.entries.filter { it != form.muscle && it !in NotSecondary }.forEach { m ->
-                    val on = m in form.secondary
-                    FilterChip(
-                        selected = on,
-                        onClick = { vm.edit { it.copy(secondary = if (on) it.secondary - m else it.secondary + m) } },
-                        label = { Text(m.label) },
-                    )
-                }
+            MuscleChoices(muscles = MuscleGroup.entries.filter { it != form.muscle && it !in NotSecondary }, isOn = { it in form.secondary }) { m ->
+                vm.edit { it.copy(secondary = if (m in it.secondary) it.secondary - m else it.secondary + m) }
             }
 
             SectionHeader("Equipment")
@@ -286,3 +278,27 @@ fun ExerciseEditorScreen(exerciseId: Long?, onClose: () -> Unit, onCreated: (Lon
 
 /** Groups that are not a muscle, so they make no sense as a secondary one. */
 private val NotSecondary = setOf(MuscleGroup.FULL_BODY, MuscleGroup.CARDIO, MuscleGroup.OTHER)
+
+/**
+ * Muscle chips under a small heading per body area. Full body, cardio and other are not body areas,
+ * so they share one "Other" heading instead of each repeating its own name.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MuscleChoices(muscles: List<MuscleGroup>, isOn: (MuscleGroup) -> Boolean, onToggle: (MuscleGroup) -> Unit) {
+    val groups = muscles.groupBy { m -> m.area.takeUnless { it in NotAnArea } }
+    groups.entries.sortedBy { it.key?.ordinal ?: Int.MAX_VALUE }.forEach { (area, list) ->
+        Text(
+            area?.label ?: "Other",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = Dimens.s),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
+            list.forEach { m -> FilterChip(selected = isOn(m), onClick = { onToggle(m) }, label = { Text(m.label) }) }
+        }
+    }
+}
+
+private val NotAnArea = setOf(MuscleArea.FULL_BODY, MuscleArea.CARDIO, MuscleArea.OTHER)
+private val PreviewHeight = 200.dp
