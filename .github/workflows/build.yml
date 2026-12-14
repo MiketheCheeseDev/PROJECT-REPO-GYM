@@ -1,12 +1,14 @@
 name: Build APK
 
-# Every push runs the tests and builds a release APK (downloadable from the run's artifacts).
-# Pushes to the default branch also publish a GitHub release with the APK, but only when the
-# signing key secrets are set, so every published APK installs over the previous one.
+# Every push runs the tests and builds an APK, downloadable from the run's artifacts.
+# Publishing a release on GitHub (for example tag v0.1.0-beta, marked as pre-release) builds the
+# APK signed with your key, with the tag as its version name, and attaches it to that release.
 
 on:
   push:
     branches: ["**"]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
+      # One counter for pushes and releases, so every APK has a higher code than the last.
       IRONLOG_VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
@@ -28,22 +31,30 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then name="${TAG#v}"; else name="dev.${IRONLOG_VERSION_CODE}"; fi
+          echo "IRONLOG_VERSION_NAME=$name" >> "$GITHUB_ENV"
+          echo "Building version $name (code $IRONLOG_VERSION_CODE)"
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
       - name: Signing key
-        id: key
         env:
           KEYSTORE_BASE64: ${{ secrets.IRONLOG_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.IRONLOG_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::warning::Secrets IRONLOG_KEYSTORE_BASE64 and IRONLOG_KEYSTORE_PASSWORD are not set. This APK is signed with a throwaway key: it will not install over your app, and no release is published."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-          else
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/ironlog.keystore"
             echo "IRONLOG_KEYSTORE_FILE=$RUNNER_TEMP/ironlog.keystore" >> "$GITHUB_ENV"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            echo "::error::Secrets IRONLOG_KEYSTORE_BASE64 and IRONLOG_KEYSTORE_PASSWORD are not set, so a release APK cannot be signed with your key. Add them, then re-run this job."
+            exit 1
+          else
+            echo "::warning::Signing secrets are not set. This APK is signed with a throwaway key and will not install over your app."
           fi
 
       - name: Build release APK
@@ -51,19 +62,16 @@ jobs:
           IRONLOG_KEYSTORE_PASSWORD: ${{ secrets.IRONLOG_KEYSTORE_PASSWORD }}
         run: |
           ./gradlew assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "ironlog-1.0.${IRONLOG_VERSION_CODE}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "ironlog-${IRONLOG_VERSION_NAME}.apk"
 
       - uses: actions/upload-artifact@v5
         with:
-          name: ironlog-1.0.${{ github.run_number }}
+          name: ironlog-${{ env.IRONLOG_VERSION_NAME }}
           path: ironlog-*.apk
 
-      - name: Publish release
-        if: steps.key.outputs.signed == 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      - name: Attach APK to the release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "v1.0.${IRONLOG_VERSION_CODE}" "ironlog-1.0.${IRONLOG_VERSION_CODE}.apk" \
-            --target "$GITHUB_SHA" \
-            --title "Ironlog 1.0.${IRONLOG_VERSION_CODE}" \
-            --notes "$(git log -1 --format=%s)"
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" "ironlog-${IRONLOG_VERSION_NAME}.apk" --clobber --repo "$GITHUB_REPOSITORY"

@@ -19,7 +19,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ListAlt
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -121,7 +121,7 @@ fun WorkoutHomeScreen(onOpenWorkout: (Long) -> Unit, onEditRoutine: (Long?) -> U
             if (list != null && list.isEmpty()) {
                 item {
                     EmptyState(
-                        icon = Icons.Outlined.ListAlt,
+                        icon = Icons.AutoMirrored.Outlined.ListAlt,
                         title = "No routines yet",
                         text = "Save the workouts you repeat as routines and start them in one tap.",
                     )

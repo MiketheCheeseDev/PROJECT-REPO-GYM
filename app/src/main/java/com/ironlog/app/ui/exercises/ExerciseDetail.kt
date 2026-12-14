@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -180,7 +180,7 @@ fun ExerciseDetailScreen(exerciseId: Long, onBack: () -> Unit, onEdit: () -> Uni
             if (list.isEmpty()) {
                 item {
                     EmptyState(
-                        Icons.Outlined.ShowChart,
+                        Icons.AutoMirrored.Outlined.ShowChart,
                         "No history yet",
                         "Finish a workout with this exercise to see records and progress here.",
                     )

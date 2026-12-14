@@ -6,6 +6,15 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// The Android runtime Robolectric runs the tests on, fetched by Gradle (cached, retried) and handed
+// to Robolectric in offline mode. Robolectric's own downloader failed on GitHub's runners.
+val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
+val robolectricJars = layout.buildDirectory.dir("robolectric-jars")
+val copyRobolectricJars = tasks.register<Sync>("copyRobolectricJars") {
+    from(robolectricSdk)
+    into(robolectricJars)
+}
+
 android {
     namespace = "com.ironlog.app"
     compileSdk = 36
@@ -14,9 +23,11 @@ android {
         applicationId = "com.ironlog.app"
         minSdk = 26
         targetSdk = 36
-        // CI passes the run number so every build installs as an update.
-        versionCode = (System.getenv("IRONLOG_VERSION_CODE") ?: "1").toInt()
-        versionName = "1.0.${System.getenv("IRONLOG_VERSION_CODE") ?: "0"}"
+        // CI passes the run number as the code, so every build installs as an update, and the
+        // release tag as the name (tag v0.1.0-beta gives 0.1.0-beta). Other builds are "dev.<code>".
+        val code = System.getenv("IRONLOG_VERSION_CODE")?.toIntOrNull() ?: 1
+        versionCode = code
+        versionName = System.getenv("IRONLOG_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "dev.$code"
     }
 
     // Release builds must always be signed with the same key, or a new APK will not install over
@@ -64,6 +75,9 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
+            it.dependsOn(copyRobolectricJars)
+            it.systemProperty("robolectric.offline", "true")
+            it.systemProperty("robolectric.dependency.dir", robolectricJars.get().asFile.absolutePath)
             // Screenshot tour runs only with -Pscreenshots, and writes to app/build/screenshots.
             it.systemProperty("ironlog.screenshots", (project.findProperty("screenshots") != null).toString())
             it.systemProperty("ironlog.screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
@@ -103,6 +117,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    robolectricSdk(libs.robolectric.android.all)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(platform(libs.androidx.compose.bom))

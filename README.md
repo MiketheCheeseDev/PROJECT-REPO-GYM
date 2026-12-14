@@ -20,10 +20,12 @@ An update only installs over the old app if both are signed with the same key. K
 file and its password somewhere safe (a password manager is ideal). If the key is lost, export a
 backup in Settings, uninstall, install the new build and import the backup.
 
-## Automatic builds
+## Builds and releases
 
-Every push runs the tests and builds an APK (`.github/workflows/build.yml`). Pushes to the default
-branch publish a release, once these two repository secrets exist
+Every push runs the tests and builds an APK, downloadable from the run on the Actions tab
+(`.github/workflows/build.yml`). Nothing is published by a push.
+
+You decide the releases. Once, add two repository secrets
 (Settings > Secrets and variables > Actions > New repository secret):
 
 | Secret | Value |
@@ -32,6 +34,16 @@ branch publish a release, once these two repository secrets exist
 | `IRONLOG_KEYSTORE_PASSWORD` | the keystore password (store and key use the same one) |
 
 The keystore must never be committed: this repo is public.
+
+Then, for each release:
+
+1. Releases > Draft a new release.
+2. Tag: type the version with a `v`, for example `v0.1.0-beta`, and pick "Create new tag on publish".
+3. Title, for example `Beta 0.1.0`. Tick "Set as a pre-release" for a beta.
+4. Publish. A few minutes later the APK (`ironlog-0.1.0-beta.apk`) appears under Assets.
+
+The tag without its `v` becomes the version shown in Settings. The version code is the build's run
+number, so every release installs over the previous one.
 
 ## Build it yourself
 

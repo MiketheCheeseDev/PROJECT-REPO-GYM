@@ -84,11 +84,15 @@ otherwise a normal alarm. While the app is open, the in-app bar counts down and 
 
 ### Delivery
 
-GitHub Actions runs the unit tests and builds a release APK on every push. On the default branch,
-when the two signing secrets are set, it publishes a GitHub release `v1.0.<run number>` with the
-APK, so the newest version can be downloaded on the phone. Without the secrets it still builds,
-but signs with a throwaway key and publishes nothing. Release builds are not shrunk with R8:
-size does not matter for one phone, and there is no device in CI to catch an R8 crash.
+GitHub Actions runs the unit tests and builds an APK on every push (downloadable from the run);
+a push publishes nothing. The owner decides releases: publishing a GitHub release with a tag such
+as `v0.1.0-beta` (marked as pre-release for betas) builds the APK signed with the owner's key and
+attaches it to that release. The tag without its `v` is the version name; the run number is the
+version code, so every APK installs over the previous one. A release without the signing secrets
+fails rather than attach an APK that would not install as an update. Release builds are not
+shrunk with R8: size does not matter for one phone, and there is no device in CI to catch an R8
+crash. The Robolectric runtime jar comes from Google's mirror of Maven Central, because Maven
+Central rate-limits that 150 MB download.
 
 ## Builder's calls (made without asking, by request of the owner)
 
