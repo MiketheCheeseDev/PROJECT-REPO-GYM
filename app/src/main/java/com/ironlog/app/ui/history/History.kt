@@ -1,5 +1,10 @@
 package com.ironlog.app.ui.history
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +77,7 @@ import com.ironlog.app.ui.goals.formatGoalValue
 import com.ironlog.app.ui.goals.goalTitle
 import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
+import com.ironlog.app.ui.theme.Motion
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -265,19 +271,21 @@ fun WorkoutDetailScreen(
             }
             records?.takeIf { it.isNotEmpty() }?.let { list ->
                 item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
-                            Text("New personal records", style = MaterialTheme.typography.titleSmall)
-                            list.forEach { r ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Filled.EmojiEvents,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(Dimens.iconSmall),
-                                    )
-                                    Spacer(Modifier.width(Dimens.s))
-                                    Text("${r.exercise.name}: ${r.kind.label}", style = MaterialTheme.typography.bodyMedium)
+                    EnterStaggered(index = 0, animate = justFinished) {
+                        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                            Column(Modifier.fillMaxWidth().padding(Dimens.l), verticalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                                Text("New personal records", style = MaterialTheme.typography.titleSmall)
+                                list.forEach { r ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            Icons.Filled.EmojiEvents,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(Dimens.iconSmall),
+                                        )
+                                        Spacer(Modifier.width(Dimens.s))
+                                        Text("${r.exercise.name}: ${r.kind.label}", style = MaterialTheme.typography.bodyMedium)
+                                    }
                                 }
                             }
                         }
@@ -285,7 +293,7 @@ fun WorkoutDetailScreen(
                 }
             }
             if (goals.isNotEmpty()) {
-                item { GoalsReachedCard(goals) }
+                item { EnterStaggered(index = 1, animate = justFinished) { GoalsReachedCard(goals) } }
             }
             items(w.orderedExercises, key = { it.workoutExercise.id }) { e ->
                 Card(
@@ -373,4 +381,12 @@ private fun GoalsReachedCard(goals: List<GoalProgress>) {
             }
         }
     }
+}
+
+/** Cards on the summary of a just-finished workout fade and scale in, one after another. */
+@Composable
+private fun EnterStaggered(index: Int, animate: Boolean, content: @Composable () -> Unit) {
+    val visible = remember { MutableTransitionState(!animate) }.apply { targetState = true }
+    val spec = tween<Float>(Motion.SHORT, delayMillis = index * Motion.STAGGER)
+    AnimatedVisibility(visibleState = visible, enter = fadeIn(spec) + scaleIn(spec, initialScale = 0.9f)) { content() }
 }

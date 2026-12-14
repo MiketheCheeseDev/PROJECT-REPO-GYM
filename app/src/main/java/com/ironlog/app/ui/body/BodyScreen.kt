@@ -5,6 +5,13 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,13 +96,14 @@ import com.ironlog.app.ui.components.SurfaceCard
 import com.ironlog.app.ui.exercises.formatDate
 import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
+import com.ironlog.app.ui.theme.Motion
+import java.io.File
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.io.File
-import java.time.format.DateTimeFormatter
 
 data class MeasurementSummary(val type: MeasurementTypeEntity, val values: List<MeasurementEntity>)
 
@@ -216,26 +224,42 @@ fun BodyScreen(
             }
         },
         floatingActionButton = {
-            when {
-                comparing -> Unit
-                tab == BodySection.MEASUREMENTS && !measurements.isNullOrEmpty() && !reorder ->
-                    FloatingActionButton(onClick = onLogMeasurements) { Icon(Icons.Filled.Add, contentDescription = "Log measurements") }
-                tab == BodySection.PHOTOS -> Box {
-                    FloatingActionButton(onClick = { addMenu = true }) { Icon(Icons.Outlined.AddAPhoto, contentDescription = "Add photo") }
-                    DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Take photo") },
-                            leadingIcon = { Icon(Icons.Outlined.CameraAlt, contentDescription = null) },
-                            onClick = { addMenu = false; startCapture() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Choose from gallery") },
-                            leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
-                            onClick = {
-                                addMenu = false
-                                pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                        )
+            val fab = when {
+                comparing -> null
+                tab == BodySection.MEASUREMENTS && !measurements.isNullOrEmpty() && !reorder -> BodySection.MEASUREMENTS
+                tab == BodySection.PHOTOS -> BodySection.PHOTOS
+                else -> null
+            }
+            // The button swaps with a scale when the tab changes, instead of jumping.
+            AnimatedContent(
+                targetState = fab,
+                transitionSpec = {
+                    (scaleIn(tween(Motion.SHORT), initialScale = 0.6f) + fadeIn(tween(Motion.SHORT))) togetherWith
+                        (scaleOut(tween(Motion.SHORT), targetScale = 0.6f) + fadeOut(tween(Motion.SHORT)))
+                },
+                label = "bodyFab",
+            ) { which ->
+                when (which) {
+                    null -> Unit
+                    BodySection.MEASUREMENTS ->
+                        FloatingActionButton(onClick = onLogMeasurements) { Icon(Icons.Filled.Add, contentDescription = "Log measurements") }
+                    BodySection.PHOTOS -> Box {
+                        FloatingActionButton(onClick = { addMenu = true }) { Icon(Icons.Outlined.AddAPhoto, contentDescription = "Add photo") }
+                        DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Take photo") },
+                                leadingIcon = { Icon(Icons.Outlined.CameraAlt, contentDescription = null) },
+                                onClick = { addMenu = false; startCapture() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Choose from gallery") },
+                                leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
+                                onClick = {
+                                    addMenu = false
+                                    pickPhotos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -318,6 +342,7 @@ private fun MeasurementsTab(
         }
         itemsIndexed(list, key = { _, it -> it.type.id }) { index, summary ->
             MeasurementCard(
+                modifier = Modifier.animateItem(),
                 summary = summary,
                 reorder = reorder,
                 canMoveUp = index > 0,
@@ -345,10 +370,11 @@ private fun MeasurementCard(
     canMoveDown: Boolean,
     onOpen: () -> Unit,
     onMove: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val (type, values) = summary
     val last = values.lastOrNull()
-    SurfaceCard(onClick = if (reorder) null else onOpen) {
+    SurfaceCard(modifier = modifier, onClick = if (reorder) null else onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(type.name, style = MaterialTheme.typography.titleMedium)
@@ -448,6 +474,7 @@ private fun PhotosTab(
                 val order = selected.indexOf(photo.id)
                 Box(
                     Modifier
+                        .animateItem()
                         .aspectRatio(PhotoAspect)
                         .clip(MaterialTheme.shapes.small)
                         .combinedClickable(

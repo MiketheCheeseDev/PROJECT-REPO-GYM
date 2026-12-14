@@ -6,6 +6,12 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,8 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import com.ironlog.app.data.model.Equipment
-import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Timer
@@ -71,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +91,7 @@ import com.ironlog.app.AppContainer
 import com.ironlog.app.data.db.WorkoutExerciseWithSets
 import com.ironlog.app.data.db.WorkoutSetEntity
 import com.ironlog.app.data.db.WorkoutWithExercises
+import com.ironlog.app.data.model.Equipment
 import com.ironlog.app.data.model.ExerciseType
 import com.ironlog.app.data.model.SetType
 import com.ironlog.app.data.model.WeightUnit
@@ -105,7 +112,6 @@ import com.ironlog.app.timer.RestState
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.PICKED_EXERCISES
 import com.ironlog.app.ui.appViewModel
-import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.NoteField
 import com.ironlog.app.ui.components.RestTimePickerDialog
@@ -114,7 +120,9 @@ import com.ironlog.app.ui.components.StatItem
 import com.ironlog.app.ui.components.SyncedNumberField
 import com.ironlog.app.ui.components.TextInputDialog
 import com.ironlog.app.ui.components.setTypeColor
+import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
+import com.ironlog.app.ui.theme.Motion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -447,6 +455,7 @@ fun ActiveWorkoutScreen(
                         vm.pendingReplace = ex.workoutExercise.id
                         onPickExercises(true, "Replace exercise")
                     },
+                    modifier = Modifier.animateItem(),
                 )
             }
             item {
@@ -563,6 +572,7 @@ private fun ExerciseBlock(
     onRest: () -> Unit,
     onPlates: (Double?) -> Unit,
     onReplace: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
     val type = ex.exercise.type
@@ -573,9 +583,10 @@ private fun ExerciseBlock(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.s),
+        modifier = modifier.fillMaxWidth().padding(horizontal = Dimens.s),
     ) {
-        Column(Modifier.padding(vertical = Dimens.s)) {
+        // Added and removed sets grow and shrink the card instead of jumping.
+        Column(Modifier.animateContentSize(tween(Motion.SHORT)).padding(vertical = Dimens.s)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = Dimens.m),
@@ -735,10 +746,22 @@ private fun SetRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
+    val rowColor by animateColorAsState(if (set.done) colors.tertiaryContainer else colors.surfaceContainer, tween(Motion.SHORT), label = "setRow")
+    val checkColor by animateColorAsState(if (set.done) colors.tertiary else colors.surfaceContainerHighest, tween(Motion.SHORT), label = "setCheck")
+    // The check pops when a set is ticked, not when the screen first shows a done set.
+    val pop = remember { Animatable(1f) }
+    var wasDone by remember { mutableStateOf(set.done) }
+    LaunchedEffect(set.done) {
+        if (set.done && !wasDone) {
+            pop.snapTo(0.6f)
+            pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+        }
+        wasDone = set.done
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (set.done) colors.tertiaryContainer else colors.surfaceContainer)
+            .background(rowColor)
             .padding(horizontal = Dimens.m, vertical = Dimens.xs),
         horizontalArrangement = Arrangement.spacedBy(Dimens.s),
         verticalAlignment = Alignment.CenterVertically,
@@ -808,7 +831,7 @@ private fun SetRow(
                 .width(ColCheck)
                 .height(Dimens.fieldHeight)
                 .clip(MaterialTheme.shapes.small)
-                .background(if (set.done) colors.tertiary else colors.surfaceContainerHighest)
+                .background(checkColor)
                 .clickable(onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
@@ -816,6 +839,7 @@ private fun SetRow(
                 Icons.Filled.Check,
                 contentDescription = if (set.done) "Untick set" else "Tick set",
                 tint = if (set.done) colors.onTertiary else colors.onSurfaceVariant,
+                modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value },
             )
         }
     }

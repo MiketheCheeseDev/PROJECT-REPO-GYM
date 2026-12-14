@@ -1,9 +1,10 @@
 package com.ironlog.app.ui
 
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -70,6 +71,7 @@ import com.ironlog.app.ui.routine.RoutineEditorScreen
 import com.ironlog.app.ui.stats.CalendarScreen
 import com.ironlog.app.ui.stats.StatisticsScreen
 import com.ironlog.app.ui.theme.Dimens
+import com.ironlog.app.ui.theme.Motion
 import com.ironlog.app.ui.workout.ActiveWorkoutScreen
 import com.ironlog.app.ui.workout.WorkoutHomeScreen
 import kotlinx.coroutines.delay
@@ -176,10 +178,23 @@ fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
             navController = navController,
             startDestination = WorkoutTab,
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            enterTransition = { fadeIn() },
-            exitTransition = { fadeOut() },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
+            // Tabs cross-fade; other screens slide in from the right and back out to it.
+            enterTransition = {
+                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(Motion.TAB))
+                else slideInHorizontally(tween(Motion.NAV)) { it / 4 } + fadeIn(tween(Motion.NAV))
+            },
+            exitTransition = {
+                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(Motion.TAB))
+                else slideOutHorizontally(tween(Motion.NAV)) { -it / 8 } + fadeOut(tween(Motion.NAV))
+            },
+            popEnterTransition = {
+                if (initialState.isTab() && targetState.isTab()) fadeIn(tween(Motion.TAB))
+                else slideInHorizontally(tween(Motion.NAV)) { -it / 8 } + fadeIn(tween(Motion.NAV))
+            },
+            popExitTransition = {
+                if (initialState.isTab() && targetState.isTab()) fadeOut(tween(Motion.TAB))
+                else slideOutHorizontally(tween(Motion.NAV)) { it / 4 } + fadeOut(tween(Motion.NAV))
+            },
         ) {
             composable<WorkoutTab> {
                 WorkoutHomeScreen(
