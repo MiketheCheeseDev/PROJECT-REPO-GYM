@@ -61,6 +61,7 @@ import com.ironlog.app.ui.exercises.ExerciseLibraryScreen
 import com.ironlog.app.ui.exercises.ExercisePickerScreen
 import com.ironlog.app.ui.goals.GoalEditorScreen
 import com.ironlog.app.ui.goals.GoalsScreen
+import com.ironlog.app.ui.goals.RanksScreen
 import com.ironlog.app.ui.history.HistoryScreen
 import com.ironlog.app.ui.history.WorkoutDetailScreen
 import com.ironlog.app.ui.profile.ProfileScreen
@@ -100,6 +101,7 @@ import kotlinx.serialization.Serializable
 @Serializable object StatisticsRoute
 @Serializable object CalendarRoute
 @Serializable object GoalsRoute
+@Serializable object RanksRoute
 @Serializable data class GoalEditorRoute(val goalId: Long = -1)
 
 /** Key under which the exercise picker hands back the chosen ids (LongArray). */
@@ -211,6 +213,7 @@ fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
                     onOpenGoals = { navController.navigate(GoalsRoute) },
                     onAddGoal = { navController.navigate(GoalEditorRoute()) },
                     onOpenGoal = { navController.navigate(GoalEditorRoute(it)) },
+                    onOpenRanks = { navController.navigate(RanksRoute) },
                 )
             }
             composable<ActiveWorkoutRoute> { backStack ->
@@ -302,6 +305,9 @@ fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
                     onAdd = { navController.navigate(GoalEditorRoute()) },
                     onOpen = { navController.navigate(GoalEditorRoute(it)) },
                 )
+            }
+            composable<RanksRoute> {
+                RanksScreen(onBack = { navController.popBackStack() })
             }
             composable<GoalEditorRoute> { backStack ->
                 GoalEditorScreen(

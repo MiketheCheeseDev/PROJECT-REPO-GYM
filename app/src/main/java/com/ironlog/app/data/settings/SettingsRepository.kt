@@ -11,6 +11,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.ironlog.app.data.model.Accent
 import com.ironlog.app.data.model.ThemeMode
 import com.ironlog.app.data.model.WeightUnit
+import com.ironlog.app.domain.RankStandard
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -28,6 +29,8 @@ data class Settings(
     val barLb: Double = 45.0,
     val platesKg: List<Double> = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25),
     val platesLb: List<Double> = listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5),
+    /** Threshold table for strength ranks; null until the owner picks one. */
+    val rankStandard: RankStandard? = null,
 ) {
     fun barFor(unit: WeightUnit): Double = if (unit == WeightUnit.KG) barKg else barLb
     fun platesFor(unit: WeightUnit): List<Double> = if (unit == WeightUnit.KG) platesKg else platesLb
@@ -55,6 +58,7 @@ class SettingsRepository(private val context: Context) {
         val platesKg = stringPreferencesKey("plates_kg")
         val platesLb = stringPreferencesKey("plates_lb")
         val seedVersion = intPreferencesKey("seed_version")
+        val rankStandard = stringPreferencesKey("rank_standard")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { it.toSettings() }
@@ -75,6 +79,7 @@ class SettingsRepository(private val context: Context) {
             barLb = this[Keys.barLb] ?: d.barLb,
             platesKg = this[Keys.platesKg]?.let(::parsePlates) ?: d.platesKg,
             platesLb = this[Keys.platesLb]?.let(::parsePlates) ?: d.platesLb,
+            rankStandard = this[Keys.rankStandard]?.let { n -> RankStandard.entries.firstOrNull { it.name == n } },
         )
     }
 
@@ -85,6 +90,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDefaultRest(seconds: Int) = context.dataStore.edit { it[Keys.defaultRest] = seconds }
     suspend fun setRestTimerEnabled(value: Boolean) = context.dataStore.edit { it[Keys.restTimer] = value }
     suspend fun setKeepScreenOn(value: Boolean) = context.dataStore.edit { it[Keys.keepScreenOn] = value }
+    suspend fun setRankStandard(value: RankStandard) = context.dataStore.edit { it[Keys.rankStandard] = value.name }
 
     suspend fun setBar(unit: WeightUnit, weight: Double) = context.dataStore.edit {
         it[if (unit == WeightUnit.KG) Keys.barKg else Keys.barLb] = weight

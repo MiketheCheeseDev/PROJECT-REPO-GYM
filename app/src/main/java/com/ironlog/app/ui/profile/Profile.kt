@@ -105,6 +105,7 @@ import com.ironlog.app.ui.components.SectionHeader
 import com.ironlog.app.ui.components.StatItem
 import com.ironlog.app.ui.components.SurfaceCard
 import com.ironlog.app.ui.goals.GoalsCard
+import com.ironlog.app.ui.goals.RanksCard
 import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
 import com.ironlog.app.ui.theme.color
@@ -158,6 +159,7 @@ fun ProfileScreen(
     onOpenGoals: () -> Unit,
     onAddGoal: () -> Unit,
     onOpenGoal: (Long) -> Unit,
+    onOpenRanks: () -> Unit,
 ) {
     val vm = appViewModel { ProfileViewModel(it) }
     val stats by vm.stats.collectAsStateWithLifecycle()
@@ -197,6 +199,7 @@ fun ProfileScreen(
                 ProfileLink(Icons.Outlined.CalendarMonth, "Calendar", "Every day you trained", onOpenCalendar)
             }
             item { GoalsCard(onOpenAll = onOpenGoals, onAdd = onAddGoal, onOpen = onOpenGoal) }
+            item { RanksCard(onOpen = onOpenRanks) }
             item {
                 SectionHeader("Last 12 weeks")
                 SurfaceCard {
