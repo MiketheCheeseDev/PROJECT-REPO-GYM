@@ -13,9 +13,17 @@ backup) with side-by-side and slider comparison, measurements with any name and 
 screen with a muscle map, sets per muscle, top exercises and records per period, a training
 calendar, a plate calculator, and CSV export of all sets.
 
+Muscles, goals and ranks: 21 muscle groups (front, side and rear delts, traps, lats, upper and
+lower back, abs, obliques and more) on a detailed front and back body figure. Statistics let you tap
+a muscle to see what trained it, and every exercise shows its main and secondary muscles. Goals for
+workouts per week (with a streak), a lift record or a body measurement, with an optional deadline.
+Strength ranks from Beginner to Elite for bench, squat, deadlift and overhead press, by best
+estimated 1RM against body weight. Screens, set ticks, lists and charts are animated.
+
 The designs and the decisions behind them are in
-[docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md) and
-[docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md).
+[docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md),
+[docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md) and
+[docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md](docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md).
 
 ## Install on your phone
 
@@ -74,8 +82,8 @@ IRONLOG_KEYSTORE_FILE=/path/to/ironlog-release.keystore IRONLOG_KEYSTORE_PASSWOR
 ./gradlew testDebugUnitTest
 ```
 
-Unit tests cover the calculations, records, stats and the workout flow against a real Room
-database (Robolectric). A screenshot tour taps through every screen with sample data and writes
+Unit tests cover the calculations, records, stats, goals, ranks, the database migrations and the
+workout flow against a real Room database (Robolectric). A screenshot tour taps through every screen with sample data and writes
 PNGs to `app/build/screenshots`:
 
 ```bash

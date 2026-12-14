@@ -1,14 +1,13 @@
 package com.ironlog.app
 
 import android.graphics.Bitmap
-import java.io.ByteArrayOutputStream
-import java.io.ByteArrayInputStream
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -19,18 +18,24 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ironlog.app.data.db.ExerciseEntity
+import com.ironlog.app.data.db.GoalEntity
 import com.ironlog.app.data.db.WorkoutEntity
 import com.ironlog.app.data.db.WorkoutExerciseEntity
 import com.ironlog.app.data.db.WorkoutSetEntity
 import com.ironlog.app.data.model.DraftExercise
 import com.ironlog.app.data.model.DraftSet
+import com.ironlog.app.data.model.GoalKind
 import com.ironlog.app.data.model.RoutineDraft
 import com.ironlog.app.data.model.SetType
 import com.ironlog.app.data.model.ThemeMode
+import com.ironlog.app.domain.RecordKind
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -39,7 +44,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /**
  * Walks through the app with sample data and saves a screenshot of every screen.
@@ -152,6 +156,28 @@ class ScreenshotTour {
             val photo = c.database.bodyDao().photo(id)!!
             c.body.updatePhoto(photo.copy(pose = if (i == 2) "Side" else "Front"))
         }
+
+        // Goals. The bench target is already met by the history but not yet marked, so the workout
+        // the tour finishes is the one that reaches it, as it would be after a real session.
+        c.goals.save(GoalEntity(kind = GoalKind.WEEKLY_WORKOUTS, target = 2.0, createdAt = now - 80 * day))
+        c.goals.save(
+            GoalEntity(
+                kind = GoalKind.LIFT, exerciseId = ex("Bench Press (Barbell)").id, recordKind = RecordKind.HEAVIEST,
+                target = 80.0, startValue = 70.0, createdAt = now - 70 * day,
+            )
+        )
+        c.goals.save(
+            GoalEntity(
+                kind = GoalKind.LIFT, exerciseId = ex("Squat (Barbell)").id, recordKind = RecordKind.ONE_REP_MAX,
+                target = 140.0, startValue = 110.0, deadline = now + 40 * day, createdAt = now - 30 * day,
+            )
+        )
+        c.goals.save(
+            GoalEntity(
+                kind = GoalKind.MEASUREMENT, measurementTypeId = types.getValue("Waist").id,
+                target = 84.0, startValue = 88.0, deadline = now + 60 * day, createdAt = now - 70 * day,
+            )
+        )
     }
 
     /** A stand-in progress photo: a plain figure on a backdrop, slimmer at the waist for later ones. */
@@ -219,6 +245,7 @@ class ScreenshotTour {
         waitForText("Finish workout?")
         rule.onAllNodesWithText("Finish").onLast().performClick()
         waitForText("Workout complete")
+        waitForText("Goal reached") // loaded off the main thread, after the screen is idle
         shot("04-workout-complete")
         rule.onNodeWithContentDescription("Back").performClick()
 
@@ -232,7 +259,19 @@ class ScreenshotTour {
         rule.onAllNodesWithText("Bench Press (Barbell)")[0].performClick()
         waitForText("Personal records")
         shot("07-exercise-detail")
+        rule.onNode(vScroll()).performScrollToNode(hasText("Also works"))
+        shot("07a-exercise-muscles")
+        rule.onNodeWithContentDescription("Edit exercise").performClick()
+        waitForText("Main muscle")
+        shot("07b-exercise-editor")
+        rule.onNodeWithContentDescription("Close").performClick()
+        waitForText("Personal records")
         rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Area").performClick()
+        waitForText("All areas")
+        rule.onAllNodesWithText("Legs").onLast().performClick()
+        waitForText("Quads")
+        shot("06b-exercises-filtered")
 
         rule.onNodeWithText("Profile").performClick()
         waitForText("Week streak")
@@ -243,6 +282,9 @@ class ScreenshotTour {
         rule.onAllNodesWithText("3 months")[0].performClick()
         rule.onNode(vScroll()).performScrollToNode(hasText("Sets per muscle"))
         shot("13-statistics-muscles")
+        rule.onAllNodesWithText("Chest").onFirst().performClick()
+        rule.onNode(vScroll()).performScrollToNode(hasText("working sets in this period", substring = true))
+        shot("13b-statistics-selected")
         rule.onNode(vScroll()).performScrollToNode(hasText("Records in this period"))
         shot("14-statistics-records")
         rule.onNodeWithContentDescription("Back").performClick()
@@ -250,6 +292,40 @@ class ScreenshotTour {
         waitForText("workouts on")
         shot("15-calendar")
         rule.onNodeWithContentDescription("Back").performClick()
+
+        // Goals and ranks on the profile.
+        rule.onNode(vScroll()).performScrollToNode(hasText("Strength ranks"))
+        shot("08b-profile-goals")
+        rule.onNode(vScroll()).performScrollToNode(hasText("Women"))
+        shot("08c-profile-ranks-setup")
+        rule.onNodeWithText("Men").performClick()
+        waitForText("Details")
+        rule.onNode(vScroll()).performScrollToNode(hasText("Overhead press"))
+        shot("08d-profile-ranks")
+        rule.onNodeWithText("Details").performClick()
+        waitForText("Best est. 1RM")
+        shot("25-ranks")
+        rule.onNode(vScroll()).performScrollToNode(hasText("Overhead press"))
+        shot("25b-ranks-more")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNode(vScroll()).performScrollToNode(hasText("All goals"))
+        rule.onNodeWithText("All goals").performClick()
+        waitForText("Reached")
+        shot("26-goals")
+        rule.onNodeWithText("Waist").performClick()
+        waitForText("Edit goal")
+        shot("27-goal-editor")
+        rule.onNodeWithContentDescription("Close").performClick()
+        rule.onNodeWithContentDescription("New goal").performClick()
+        waitForText("Workouts per week")
+        rule.onNodeWithText("Body").performClick()
+        rule.onNodeWithText("Body weight").performClick()
+        waitForText("Latest")
+        rule.onNodeWithText("Target").performTextInput("78")
+        shot("28-goal-editor-new")
+        rule.onNodeWithContentDescription("Close").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNode(vScroll()).performScrollToNode(hasText("Statistics"))
 
         rule.onNodeWithContentDescription("Settings").performClick()
         waitForText("Accent colour")

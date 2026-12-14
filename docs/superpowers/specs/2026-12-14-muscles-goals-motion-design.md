@@ -155,3 +155,18 @@ with each level's weight for the current body weight, and how much is missing to
 
 Exact polygon shapes, durations within the limits above, copy, icon choices, which lifts show on
 the Profile card when fewer than four have data, test coverage.
+
+What the builder decided:
+
+- Durations: screens 280 ms, tabs 200 ms, small state changes 200 ms, chart draw-in 280 ms,
+  summary cards 40 ms apart (`ui/theme/Motion.kt`).
+- The Profile ranks card always lists all four lifts; a lift without sets says "Not logged".
+- Ranks match the built-in exercises by name ("Bench Press (Barbell)", "Squat (Barbell)",
+  "Deadlift (Barbell)", "Overhead Press (Barbell)"). Body weight counts in kg, kgs, lb or lbs.
+- The standard (men or women) is changed on the Ranks screen. "Enter body weight" logs into the
+  "Body weight" measurement, creating it in the user's unit if there is none.
+- Goals: a body goal needs one logged value to start from. Weekly goals have no deadline and are
+  never "reached"; they show "Done this week" and a streak. Editing a goal keeps its kind and
+  subject; changing the target clears "reached". Set volume is not offered as a lift target.
+- The workout summary lists goals reached between the workout's start and ten minutes after it
+  ended.
