@@ -1,13 +1,21 @@
 # Ironlog
 
 A personal workout tracker for Android, in the spirit of Hevy, with no paywall and nothing locked.
-Kotlin, Jetpack Compose, Room. Everything stays on the phone; backups are a JSON file you export.
+Kotlin, Jetpack Compose, Room. Everything stays on the phone; backups are a zip file you export.
 
 What it does: routines, fast set logging with "previous" values, warm-up/drop/failure sets, a rest
 timer with notification, history, personal records (heaviest weight, estimated 1RM, best set
 volume, most reps), progress charts per exercise, weekly stats, kg or lb, light/dark theme and
-accent colors. The design and the decisions behind it are in
-[docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md).
+accent colors.
+
+Body and statistics: progress photos that never leave the phone (not even in Android's Google
+backup) with side-by-side and slider comparison, measurements with any name and unit, a statistics
+screen with a muscle map, sets per muscle, top exercises and records per period, a training
+calendar, a plate calculator, and CSV export of all sets.
+
+The designs and the decisions behind them are in
+[docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md) and
+[docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md).
 
 ## Install on your phone
 

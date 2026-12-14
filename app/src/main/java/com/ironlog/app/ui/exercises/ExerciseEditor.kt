@@ -64,6 +64,7 @@ data class ExerciseForm(
     val existing: ExerciseEntity? = null,
     val name: String = "",
     val muscle: MuscleGroup = MuscleGroup.CHEST,
+    val secondary: List<MuscleGroup> = emptyList(),
     val equipment: Equipment = Equipment.BARBELL,
     val type: ExerciseType = ExerciseType.WEIGHT_REPS,
     val restSeconds: Int? = null,
@@ -83,7 +84,8 @@ class ExerciseEditorViewModel(private val c: AppContainer, private val exerciseI
                 ExerciseForm(loaded = true)
             } else {
                 ExerciseForm(
-                    loaded = true, existing = e, name = e.name, muscle = e.muscle, equipment = e.equipment,
+                    loaded = true, existing = e, name = e.name, muscle = e.muscle, secondary = e.secondaryMuscles,
+                    equipment = e.equipment,
                     type = e.type, restSeconds = e.restSeconds, notes = e.notes, usage = c.exercises.usageCount(e.id),
                 )
             }
@@ -97,7 +99,7 @@ class ExerciseEditorViewModel(private val c: AppContainer, private val exerciseI
         val f = _form.value
         val existing = f.existing
         return if (existing == null) {
-            val id = c.exercises.create(f.name, f.muscle, f.equipment, f.type)
+            val id = c.exercises.create(f.name, f.muscle, f.equipment, f.type, f.secondary)
             val created = c.exercises.get(id)
             if (created != null && (f.restSeconds != null || f.notes.isNotBlank())) {
                 c.exercises.update(created.copy(restSeconds = f.restSeconds, notes = f.notes))
@@ -108,6 +110,7 @@ class ExerciseEditorViewModel(private val c: AppContainer, private val exerciseI
                 existing.copy(
                     name = f.name, muscle = f.muscle, equipment = f.equipment, type = f.type,
                     restSeconds = f.restSeconds, notes = f.notes,
+                    secondaryMuscles = f.secondary.filter { it != f.muscle }.distinct(),
                 )
             )
             null
@@ -169,7 +172,28 @@ fun ExerciseEditorScreen(exerciseId: Long?, onClose: () -> Unit, onCreated: (Lon
             SectionHeader("Muscle group")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
                 MuscleGroup.entries.forEach { m ->
-                    FilterChip(selected = form.muscle == m, onClick = { vm.edit { it.copy(muscle = m) } }, label = { Text(m.label) })
+                    FilterChip(
+                        selected = form.muscle == m,
+                        onClick = { vm.edit { it.copy(muscle = m, secondary = it.secondary - m) } },
+                        label = { Text(m.label) },
+                    )
+                }
+            }
+
+            SectionHeader("Also works")
+            Text(
+                "Count as half a set each in your statistics.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                MuscleGroup.entries.filter { it != form.muscle && it !in NotSecondary }.forEach { m ->
+                    val on = m in form.secondary
+                    FilterChip(
+                        selected = on,
+                        onClick = { vm.edit { it.copy(secondary = if (on) it.secondary - m else it.secondary + m) } },
+                        label = { Text(m.label) },
+                    )
                 }
             }
 
@@ -259,3 +283,6 @@ fun ExerciseEditorScreen(exerciseId: Long?, onClose: () -> Unit, onCreated: (Lon
         )
     }
 }
+
+/** Groups that are not a muscle, so they make no sense as a secondary one. */
+private val NotSecondary = setOf(MuscleGroup.FULL_BODY, MuscleGroup.CARDIO, MuscleGroup.OTHER)

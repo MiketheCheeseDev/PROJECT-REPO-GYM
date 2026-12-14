@@ -28,3 +28,7 @@ inline fun <reified VM : ViewModel> appViewModel(crossinline create: (AppContain
  */
 fun kotlinx.coroutines.CoroutineScope.launchUi(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) =
     launch(kotlinx.coroutines.Dispatchers.Main.immediate, block = block)
+
+/** The app's repositories, for composables that read files directly (progress photos). */
+@Composable
+fun appContainer(): AppContainer = (LocalContext.current.applicationContext as IronlogApp).container

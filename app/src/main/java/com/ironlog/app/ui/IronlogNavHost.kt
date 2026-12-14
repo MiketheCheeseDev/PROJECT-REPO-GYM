@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.filled.Accessibility
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.outlined.Accessibility
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Person
@@ -47,6 +49,12 @@ import androidx.navigation.toRoute
 import com.ironlog.app.data.db.WorkoutEntity
 import com.ironlog.app.data.repo.WorkoutRepository
 import com.ironlog.app.domain.formatClock
+import com.ironlog.app.ui.body.AddMeasurementTypesScreen
+import com.ironlog.app.ui.body.BodyScreen
+import com.ironlog.app.ui.body.LogMeasurementsScreen
+import com.ironlog.app.ui.body.MeasurementDetailScreen
+import com.ironlog.app.ui.body.PhotoCompareScreen
+import com.ironlog.app.ui.body.PhotoDetailScreen
 import com.ironlog.app.ui.exercises.ExerciseDetailScreen
 import com.ironlog.app.ui.exercises.ExerciseEditorScreen
 import com.ironlog.app.ui.exercises.ExerciseLibraryScreen
@@ -56,6 +64,8 @@ import com.ironlog.app.ui.history.WorkoutDetailScreen
 import com.ironlog.app.ui.profile.ProfileScreen
 import com.ironlog.app.ui.profile.SettingsScreen
 import com.ironlog.app.ui.routine.RoutineEditorScreen
+import com.ironlog.app.ui.stats.CalendarScreen
+import com.ironlog.app.ui.stats.StatisticsScreen
 import com.ironlog.app.ui.theme.Dimens
 import com.ironlog.app.ui.workout.ActiveWorkoutScreen
 import com.ironlog.app.ui.workout.WorkoutHomeScreen
@@ -70,6 +80,7 @@ import kotlinx.serialization.Serializable
 @Serializable object WorkoutTab
 @Serializable object HistoryTab
 @Serializable object ExercisesTab
+@Serializable object BodyTab
 @Serializable object ProfileTab
 
 @Serializable data class ActiveWorkoutRoute(val workoutId: Long)
@@ -79,6 +90,13 @@ import kotlinx.serialization.Serializable
 @Serializable data class ExerciseDetailRoute(val exerciseId: Long)
 @Serializable data class ExerciseEditorRoute(val exerciseId: Long = -1)
 @Serializable object SettingsRoute
+@Serializable data class MeasurementDetailRoute(val typeId: Long)
+@Serializable object LogMeasurementsRoute
+@Serializable object AddMeasurementTypesRoute
+@Serializable data class PhotoDetailRoute(val photoId: Long)
+@Serializable data class PhotoCompareRoute(val firstId: Long, val secondId: Long)
+@Serializable object StatisticsRoute
+@Serializable object CalendarRoute
 
 /** Key under which the exercise picker hands back the chosen ids (LongArray). */
 const val PICKED_EXERCISES = "picked_exercises"
@@ -92,6 +110,7 @@ private val tabs = listOf(
     Tab(WorkoutTab, "Workout", Icons.Outlined.FitnessCenter, Icons.Filled.FitnessCenter),
     Tab(HistoryTab, "History", Icons.Outlined.History),
     Tab(ExercisesTab, "Exercises", Icons.AutoMirrored.Outlined.List),
+    Tab(BodyTab, "Body", Icons.Outlined.Accessibility, Icons.Filled.Accessibility),
     Tab(ProfileTab, "Profile", Icons.Outlined.Person),
 )
 
@@ -103,7 +122,7 @@ class MainViewModel(workouts: WorkoutRepository) : ViewModel() {
 private fun NavBackStackEntry?.isTab(): Boolean {
     val dest = this?.destination ?: return false
     return dest.hasRoute(WorkoutTab::class) || dest.hasRoute(HistoryTab::class) ||
-        dest.hasRoute(ExercisesTab::class) || dest.hasRoute(ProfileTab::class)
+        dest.hasRoute(ExercisesTab::class) || dest.hasRoute(BodyTab::class) || dest.hasRoute(ProfileTab::class)
 }
 
 fun NavHostController.openWorkout(id: Long) = navigate(ActiveWorkoutRoute(id)) { launchSingleTop = true }
@@ -171,8 +190,21 @@ fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
                     onCreate = { navController.navigate(ExerciseEditorRoute()) },
                 )
             }
+            composable<BodyTab> {
+                BodyScreen(
+                    onOpenMeasurement = { navController.navigate(MeasurementDetailRoute(it)) },
+                    onLogMeasurements = { navController.navigate(LogMeasurementsRoute) },
+                    onAddMeasurementTypes = { navController.navigate(AddMeasurementTypesRoute) },
+                    onOpenPhoto = { navController.navigate(PhotoDetailRoute(it)) },
+                    onCompare = { a, b -> navController.navigate(PhotoCompareRoute(a, b)) },
+                )
+            }
             composable<ProfileTab> {
-                ProfileScreen(onOpenSettings = { navController.navigate(SettingsRoute) })
+                ProfileScreen(
+                    onOpenSettings = { navController.navigate(SettingsRoute) },
+                    onOpenStatistics = { navController.navigate(StatisticsRoute) },
+                    onOpenCalendar = { navController.navigate(CalendarRoute) },
+                )
             }
             composable<ActiveWorkoutRoute> { backStack ->
                 val route = backStack.toRoute<ActiveWorkoutRoute>()
@@ -243,6 +275,35 @@ fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
             }
             composable<SettingsRoute> {
                 SettingsScreen(onBack = { navController.popBackStack() })
+            }
+            composable<StatisticsRoute> {
+                StatisticsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenExercise = { navController.navigate(ExerciseDetailRoute(it)) },
+                    onOpenWorkout = { navController.navigate(WorkoutDetailRoute(it)) },
+                )
+            }
+            composable<CalendarRoute> {
+                CalendarScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenWorkout = { navController.navigate(WorkoutDetailRoute(it)) },
+                )
+            }
+            composable<MeasurementDetailRoute> { backStack ->
+                MeasurementDetailScreen(backStack.toRoute<MeasurementDetailRoute>().typeId, onBack = { navController.popBackStack() })
+            }
+            composable<LogMeasurementsRoute> {
+                LogMeasurementsScreen(onClose = { navController.popBackStack() })
+            }
+            composable<AddMeasurementTypesRoute> {
+                AddMeasurementTypesScreen(onClose = { navController.popBackStack() })
+            }
+            composable<PhotoDetailRoute> { backStack ->
+                PhotoDetailScreen(backStack.toRoute<PhotoDetailRoute>().photoId, onBack = { navController.popBackStack() })
+            }
+            composable<PhotoCompareRoute> { backStack ->
+                val route = backStack.toRoute<PhotoCompareRoute>()
+                PhotoCompareScreen(route.firstId, route.secondId, onBack = { navController.popBackStack() })
             }
         }
     }

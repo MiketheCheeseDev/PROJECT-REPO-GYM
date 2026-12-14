@@ -127,3 +127,24 @@ fun BarChart(
         }
     }
 }
+
+/** A tiny line of the last values, for list rows. Needs at least two values to draw. */
+@Composable
+fun Sparkline(values: List<Double>, modifier: Modifier = Modifier) {
+    val line = MaterialTheme.colorScheme.primary
+    Canvas(modifier = modifier) {
+        if (values.size < 2) return@Canvas
+        val min = values.min()
+        val max = values.max()
+        val span = (max - min).takeIf { it > 1e-9 } ?: 1.0
+        val stroke = 2.dp.toPx()
+        val h = size.height - stroke
+        val path = Path()
+        values.forEachIndexed { i, v ->
+            val x = size.width * i / (values.size - 1)
+            val y = stroke / 2 + (h * (1 - (v - min) / span)).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, line, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}

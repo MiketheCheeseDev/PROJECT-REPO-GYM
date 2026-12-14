@@ -25,6 +25,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import kotlinx.coroutines.flow.first
+import com.ironlog.app.ui.components.NumberInputDialog
+import com.ironlog.app.data.settings.standardPlates
+import com.ironlog.app.data.backup.workoutsCsv
+import com.ironlog.app.data.backup.BackupSummary
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Calculate
+import com.ironlog.app.ui.components.SurfaceCard
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Alarm
@@ -32,8 +51,6 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -111,11 +128,14 @@ data class ProfileStats(
 
 class ProfileViewModel(c: AppContainer) : ViewModel() {
     val stats: StateFlow<ProfileStats?> = c.workouts.observeFinished().map { list ->
-        val points = list.map { WorkoutPoint(it.workout.startedAt, workoutVolumeKg(it)) }
+        val points = list.map {
+            val millis = ((it.workout.endedAt ?: it.workout.startedAt) - it.workout.startedAt).coerceAtLeast(0)
+            WorkoutPoint(it.workout.startedAt, workoutVolumeKg(it), millis)
+        }
         ProfileStats(
             workouts = list.size,
             totalVolumeKg = points.sumOf { it.volumeKg },
-            totalMillis = list.sumOf { (it.workout.endedAt ?: it.workout.startedAt) - it.workout.startedAt },
+            totalMillis = points.sumOf { it.millis },
             streakWeeks = weekStreak(points),
             weeks = weeklyCounts(points, WEEKS),
         )
@@ -130,11 +150,11 @@ private val weekLabel = DateTimeFormatter.ofPattern("d.M")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(onOpenSettings: () -> Unit) {
+fun ProfileScreen(onOpenSettings: () -> Unit, onOpenStatistics: () -> Unit, onOpenCalendar: () -> Unit) {
     val vm = appViewModel { ProfileViewModel(it) }
     val stats by vm.stats.collectAsStateWithLifecycle()
     val unit = LocalSettings.current.unit
-    var showVolume by remember { mutableStateOf(false) }
+    var metric by rememberSaveable { mutableStateOf(WeekMetric.WORKOUTS) }
 
     Scaffold(
         topBar = {
@@ -151,7 +171,7 @@ fun ProfileScreen(onOpenSettings: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Dimens.m),
         ) {
             item {
-                StatsCard {
+                SurfaceCard {
                     Row(Modifier.fillMaxWidth()) {
                         StatItem("Workouts", s.workouts.toString(), Modifier.weight(1f))
                         StatItem("Week streak", s.streakWeeks.toString(), Modifier.weight(1f))
@@ -163,22 +183,35 @@ fun ProfileScreen(onOpenSettings: () -> Unit) {
                 }
             }
             item {
+                ProfileLink(Icons.Outlined.BarChart, "Statistics", "Muscles trained, totals and records", onOpenStatistics)
+            }
+            item {
+                ProfileLink(Icons.Outlined.CalendarMonth, "Calendar", "Every day you trained", onOpenCalendar)
+            }
+            item {
                 SectionHeader("Last 12 weeks")
-                StatsCard {
+                SurfaceCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
-                        FilterChip(selected = !showVolume, onClick = { showVolume = false }, label = { Text("Workouts") })
-                        FilterChip(selected = showVolume, onClick = { showVolume = true }, label = { Text("Volume") })
+                        WeekMetric.entries.forEach { m ->
+                            FilterChip(selected = metric == m, onClick = { metric = m }, label = { Text(m.label) })
+                        }
                     }
-                    val values = s.weeks.map { if (showVolume) kgToUnit(it.volumeKg, unit) else it.workouts.toDouble() }
+                    val values = s.weeks.map {
+                        when (metric) {
+                            WeekMetric.WORKOUTS -> it.workouts.toDouble()
+                            WeekMetric.VOLUME -> kgToUnit(it.volumeKg, unit)
+                            WeekMetric.DURATION -> it.millis / MillisPerHour
+                        }
+                    }
                     val labels = s.weeks.mapIndexed { i, w -> if (i % 3 == 2 || i == s.weeks.lastIndex) w.weekStart.format(weekLabel) else "" }
                     BarChart(
                         values = values,
                         labels = labels,
                         formatTop = { v ->
-                            if (showVolume) {
-                                if (v >= 1000) "${formatDecimal(v / 1000, 1)}k" else formatDecimal(v, 0)
-                            } else {
-                                v.toInt().toString()
+                            when (metric) {
+                                WeekMetric.WORKOUTS -> v.toInt().toString()
+                                WeekMetric.VOLUME -> if (v >= 1000) "${formatDecimal(v / 1000, 1)}k" else formatDecimal(v, 0)
+                                WeekMetric.DURATION -> "${formatDecimal(v, 1)}h"
                             }
                         },
                         modifier = Modifier.padding(top = Dimens.m),
@@ -189,14 +222,20 @@ fun ProfileScreen(onOpenSettings: () -> Unit) {
     }
 }
 
+private enum class WeekMetric(val label: String) { WORKOUTS("Workouts"), VOLUME("Volume"), DURATION("Hours") }
+
+private const val MillisPerHour = 3_600_000.0
+
 @Composable
-private fun StatsCard(content: @Composable () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(Dimens.l)) { content() }
-    }
+private fun ProfileLink(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    ListItem(
+        headlineContent = { Text(title) },
+        supportingContent = { Text(subtitle) },
+        leadingContent = { Icon(icon, contentDescription = null) },
+        trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick),
+    )
 }
 
 // ---- Settings ----
@@ -209,12 +248,25 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setDefaultRest(v: Int) = viewModelScope.launch { c.settings.setDefaultRest(v) }
     fun setRestEnabled(v: Boolean) = viewModelScope.launch { c.settings.setRestTimerEnabled(v) }
     fun setKeepScreenOn(v: Boolean) = viewModelScope.launch { c.settings.setKeepScreenOn(v) }
+    fun setBar(unit: WeightUnit, v: Double) = viewModelScope.launch { c.settings.setBar(unit, v) }
+    fun setPlates(unit: WeightUnit, v: List<Double>) = viewModelScope.launch { c.settings.setPlates(unit, v) }
+
+    suspend fun exportCsv(context: android.content.Context, uri: Uri, unit: WeightUnit): String = withContext(Dispatchers.IO) {
+        try {
+            val workouts = c.workouts.observeFinished().first()
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: return@withContext "Could not write the file"
+            out.bufferedWriter(Charsets.UTF_8).use { it.write(workoutsCsv(workouts, unit)) }
+            "Exported ${workouts.size} workouts"
+        } catch (e: Exception) {
+            "Export failed: ${e.message ?: "unknown error"}"
+        }
+    }
 
     suspend fun export(context: android.content.Context, uri: Uri): String = withContext(Dispatchers.IO) {
         try {
             val out = context.contentResolver.openOutputStream(uri, "wt") ?: return@withContext "Could not write the file"
             val summary = c.backup.export(out)
-            "Backup saved: ${summary.workouts} workouts, ${summary.routines} routines"
+            "Backup saved: ${summary.describe()}"
         } catch (e: Exception) {
             "Backup failed: ${e.message ?: "unknown error"}"
         }
@@ -225,7 +277,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
             val input = context.contentResolver.openInputStream(uri) ?: return@withContext "Could not read the file"
             val summary = c.backup.import(input)
             c.restTimer.skip()
-            "Restored ${summary.workouts} workouts, ${summary.routines} routines"
+            "Restored ${summary.describe()}"
         } catch (e: BackupException) {
             e.message ?: "Not a backup file"
         } catch (e: Exception) {
@@ -233,6 +285,13 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 }
+
+private fun BackupSummary.describe(): String = buildList {
+    add("$workouts workouts")
+    add("$routines routines")
+    if (measurements > 0) add("$measurements measurements")
+    if (photos > 0) add("$photos photos")
+}.joinToString()
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -243,6 +302,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var pickRest by remember { mutableStateOf(false) }
+    var editBar by remember { mutableStateOf(false) }
+    var editPlates by remember { mutableStateOf(false) }
     var pendingImport by remember { mutableStateOf<Uri?>(null) }
     var exactAllowed by remember { mutableStateOf(RestTimer.canScheduleExact(context)) }
     LifecycleResumeEffect(Unit) {
@@ -250,8 +311,11 @@ fun SettingsScreen(onBack: () -> Unit) {
         onPauseOrDispose { }
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) scope.launchUi { snackbar.showSnackbar(vm.export(context, uri)) }
+    }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) scope.launchUi { snackbar.showSnackbar(vm.exportCsv(context, uri, settings.unit)) }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) pendingImport = uri
@@ -367,25 +431,51 @@ fun SettingsScreen(onBack: () -> Unit) {
                 )
             }
 
+            SectionHeader("Plate calculator", inset)
+            ListItem(
+                headlineContent = { Text("Bar weight") },
+                supportingContent = { Text("${formatDecimal(settings.barFor(settings.unit))} ${settings.unit.label}") },
+                leadingContent = { Icon(Icons.Outlined.FitnessCenter, contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.clickable { editBar = true },
+            )
+            ListItem(
+                headlineContent = { Text("Plates you have") },
+                supportingContent = { Text(settings.platesFor(settings.unit).joinToString { formatDecimal(it) } + " ${settings.unit.label}") },
+                leadingContent = { Icon(Icons.Outlined.Calculate, contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.clickable { editPlates = true },
+            )
+
             SectionHeader("Your data", inset)
             ListItem(
                 headlineContent = { Text("Export backup") },
-                supportingContent = { Text("Save all workouts, routines and exercises to a file") },
+                supportingContent = { Text("Workouts, routines, exercises, measurements and progress photos in one zip file") },
                 leadingContent = { Icon(Icons.Outlined.FileUpload, contentDescription = null) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.clickable { exportLauncher.launch("ironlog-backup-${LocalDate.now()}.json") },
+                modifier = Modifier.clickable { exportLauncher.launch("ironlog-backup-${LocalDate.now()}.zip") },
             )
             ListItem(
                 headlineContent = { Text("Restore backup") },
                 supportingContent = { Text("Replace everything in the app with a backup file") },
                 leadingContent = { Icon(Icons.Outlined.FileDownload, contentDescription = null) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.clickable { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+                modifier = Modifier.clickable {
+                    importLauncher.launch(arrayOf("application/zip", "application/json", "application/octet-stream", "text/plain"))
+                },
+            )
+            ListItem(
+                headlineContent = { Text("Export workouts as CSV") },
+                supportingContent = { Text("One row per set, for spreadsheets. Cannot be restored.") },
+                leadingContent = { Icon(Icons.Outlined.TableChart, contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.clickable { csvLauncher.launch("ironlog-workouts-${LocalDate.now()}.csv") },
             )
 
             SectionHeader("About", inset)
             Text(
-                "Ironlog ${appVersion(context)}. Your data stays on this phone.",
+                "Ironlog ${appVersion(context)}. Your data stays on this phone. Progress photos are never part of " +
+                    "Android's automatic Google backup; only a backup file you export yourself contains them.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = inset,
@@ -403,6 +493,24 @@ fun SettingsScreen(onBack: () -> Unit) {
             onDismiss = { pickRest = false },
         )
     }
+    if (editBar) {
+        NumberInputDialog(
+            title = "Bar weight",
+            initial = settings.barFor(settings.unit),
+            suffix = settings.unit.label,
+            text = "Used by the plate calculator. You can still change it for a single lift there.",
+            onConfirm = { vm.setBar(settings.unit, it) },
+            onDismiss = { editBar = false },
+        )
+    }
+    if (editPlates) {
+        PlatesDialog(
+            unit = settings.unit,
+            current = settings.platesFor(settings.unit),
+            onSave = { vm.setPlates(settings.unit, it) },
+            onDismiss = { editPlates = false },
+        )
+    }
     pendingImport?.let { uri ->
         ConfirmDialog(
             title = "Restore backup?",
@@ -410,6 +518,53 @@ fun SettingsScreen(onBack: () -> Unit) {
             confirmLabel = "Restore",
             onConfirm = { scope.launchUi { snackbar.showSnackbar(vm.import(context, uri)) } },
             onDismiss = { pendingImport = null },
+        )
+    }
+}
+
+/** Tick the plate sizes your gym has. Sizes not in the standard list can be added. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlatesDialog(unit: WeightUnit, current: List<Double>, onSave: (List<Double>) -> Unit, onDismiss: () -> Unit) {
+    val chosen = remember { current.toMutableStateList() }
+    val offered = remember { (standardPlates(unit) + current).distinct().sortedDescending().toMutableStateList() }
+    var addOther by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Plates you have") },
+        text = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.s)) {
+                offered.forEach { plate ->
+                    FilterChip(
+                        selected = plate in chosen,
+                        onClick = { if (plate in chosen) chosen.remove(plate) else chosen.add(plate) },
+                        label = { Text("${formatDecimal(plate)} ${unit.label}") },
+                    )
+                }
+                AssistChip(onClick = { addOther = true }, label = { Text("Other") }, leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) })
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = chosen.isNotEmpty(), onClick = { onSave(chosen.sortedDescending()); onDismiss() }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+    if (addOther) {
+        NumberInputDialog(
+            title = "Other plate",
+            initial = null,
+            suffix = unit.label,
+            confirmLabel = "Add",
+            onConfirm = { w ->
+                if (w > 0) {
+                    if (w !in offered) {
+                        offered.add(w)
+                        offered.sortDescending()
+                    }
+                    if (w !in chosen) chosen.add(w)
+                }
+            },
+            onDismiss = { addOther = false },
         )
     }
 }

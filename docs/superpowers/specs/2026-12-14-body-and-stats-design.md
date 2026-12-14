@@ -75,7 +75,9 @@ Measurements and Photos. Profile keeps the all-time summary and weekly chart and
   applied, longest side at most 2048 px, JPEG quality 90, all metadata (GPS included) dropped.
   The gallery original stays where it was; the screen says so.
 - Each photo: date (from EXIF for imports, else now; editable), pose (Front, Side, Back or none),
-  note. Grid by month, pose filter, compare mode (pick two). Compare: older is "Before"; side by
+  note. Grid by year (changed from by month while building: photos are usually weeks apart, so
+  month rows held one photo each; every thumbnail shows its day), pose filter, compare mode (pick
+  two, or long-press a photo). Compare: older is "Before"; side by
   side or a drag slider over the same frame; "N days apart".
 - Excluded from Google backup (`dataExtractionRules` for Android 12+, `fullBackupContent` before)
   but allowed in direct device-to-device transfer, which never touches a server. Workout data

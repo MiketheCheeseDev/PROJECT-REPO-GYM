@@ -1,6 +1,12 @@
 package com.ironlog.app
 
 import android.graphics.Bitmap
+import java.io.ByteArrayOutputStream
+import java.io.ByteArrayInputStream
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -124,6 +130,57 @@ class ScreenshotTour {
                 dao.insertSets(List(3) { WorkoutSetEntity(workoutExerciseId = we, position = it, weightKg = 95.0 + (11 - week), reps = 5, done = true) })
             }
         }
+
+        // Measurements every two weeks, and four progress photos a month apart.
+        c.body.addTypes(listOf("Body weight" to "kg", "Waist" to "cm", "Left arm" to "cm", "Right arm" to "cm", "Body fat" to "%"))
+        val types = c.database.bodyDao().types().associateBy { it.name }
+        for (i in 0..5) {
+            val at = now - (10 - 2 * i) * 7 * day
+            c.body.log(
+                mapOf(
+                    types.getValue("Body weight").id to 82.4 - i * 0.6,
+                    types.getValue("Waist").id to 88.0 - i * 0.7,
+                    types.getValue("Left arm").id to 37.5 + i * 0.2,
+                    types.getValue("Right arm").id to 38.0 + i * 0.2,
+                ),
+                at,
+            )
+        }
+        for (i in 0..3) {
+            val bytes = samplePhoto(waist = 0.30f - i * 0.02f, hue = i)
+            val id = c.body.addPhoto({ ByteArrayInputStream(bytes) }, now - (3 - i) * 30 * day)
+            val photo = c.database.bodyDao().photo(id)!!
+            c.body.updatePhoto(photo.copy(pose = if (i == 2) "Side" else "Front"))
+        }
+    }
+
+    /** A stand-in progress photo: a plain figure on a backdrop, slimmer at the waist for later ones. */
+    private fun samplePhoto(waist: Float, hue: Int): ByteArray {
+        val w = 900
+        val h = 1200
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        canvas.drawColor(android.graphics.Color.rgb(196 - hue * 6, 190, 182 + hue * 4))
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.rgb(120, 92, 78) }
+        canvas.drawCircle(w / 2f, 230f, 90f, paint)
+        val body = android.graphics.Path().apply {
+            moveTo(w * 0.28f, 360f)
+            lineTo(w * 0.72f, 360f)
+            lineTo(w * (0.5f + waist / 2), 700f)
+            lineTo(w * 0.66f, 1200f)
+            lineTo(w * 0.34f, 1200f)
+            lineTo(w * (0.5f - waist / 2), 700f)
+            close()
+        }
+        canvas.drawPath(body, paint)
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
+    /** The screen's vertical list; chip rows scroll too, sideways. */
+    private fun vScroll() = hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)
+
+    private fun hasClickLabel(label: String) = SemanticsMatcher("click label $label") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == label
     }
 
     @Test fun tour() {
@@ -142,8 +199,14 @@ class ScreenshotTour {
         rule.waitForIdle()
         shot("02-active-workout")
 
+        // The plate calculator is opened from the menu; the dialog itself is shot by PlateCalculatorDialogTest.
+        rule.onAllNodesWithContentDescription("Exercise options")[0].performClick()
+        waitForText("Plate calculator")
+        shot("02a-exercise-menu")
+        rule.onNodeWithText("Move up").performClick() // closes the menu; the first exercise stays first
+
         // Exercise picker.
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Add exercises"))
+        rule.onNode(vScroll()).performScrollToNode(hasText("Add exercises"))
         rule.onNodeWithText("Add exercises").performClick()
         waitForText("Search exercises")
         rule.onAllNodesWithText("Ab Wheel Rollout")[0].performClick()
@@ -174,9 +237,72 @@ class ScreenshotTour {
         rule.onNodeWithText("Profile").performClick()
         waitForText("Week streak")
         shot("08-profile")
+        rule.onNodeWithText("Statistics").performClick()
+        waitForText("Muscles trained")
+        shot("12-statistics")
+        rule.onAllNodesWithText("3 months")[0].performClick()
+        rule.onNode(vScroll()).performScrollToNode(hasText("Sets per muscle"))
+        shot("13-statistics-muscles")
+        rule.onNode(vScroll()).performScrollToNode(hasText("Records in this period"))
+        shot("14-statistics-records")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithText("Calendar").performClick()
+        waitForText("workouts on")
+        shot("15-calendar")
+        rule.onNodeWithContentDescription("Back").performClick()
+
         rule.onNodeWithContentDescription("Settings").performClick()
         waitForText("Accent colour")
         shot("09-settings")
+        rule.onNode(vScroll()).performScrollToNode(hasText("Export workouts as CSV"))
+        shot("09b-settings-data")
+        rule.onNodeWithText("Plates you have").performClick()
+        waitForText("Other")
+        shot("09c-settings-plates")
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // Body: measurements, one measurement, logging, adding types.
+        rule.onNodeWithText("Body").performClick()
+        waitForText("Waist")
+        shot("16-body-measurements")
+        rule.onNodeWithText("Waist").performClick()
+        waitForText("History")
+        shot("17-measurement-detail")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Log measurements").performClick()
+        waitForText("Empty fields are skipped")
+        shot("18-log-measurements")
+        rule.onNodeWithContentDescription("Close").performClick()
+        rule.onNode(vScroll()).performScrollToNode(hasText("Add measurements"))
+        rule.onNodeWithText("Add measurements").performClick()
+        waitForText("Your own measurement")
+        shot("19-add-measurements")
+        rule.onNodeWithContentDescription("Close").performClick()
+
+        // Photos: grid, compare side by side and with the slider, one photo.
+        rule.onNodeWithText("Photos").performClick()
+        waitForText("Stored only on this phone")
+        rule.waitUntil(10_000) { rule.onAllNodes(hasClickLabel("Open photo")).fetchSemanticsNodes().size >= 4 }
+        Thread.sleep(500) // thumbnails decode off the main thread
+        shot("20-photos")
+        rule.onNodeWithContentDescription("Compare photos").performClick()
+        rule.onAllNodes(hasClickLabel("Pick for comparison"))[0].performClick()
+        rule.onAllNodes(hasClickLabel("Pick for comparison"))[3].performClick()
+        shot("21-photos-picking")
+        rule.onNodeWithText("Compare").performClick()
+        waitForText("days apart")
+        Thread.sleep(500)
+        rule.waitForIdle()
+        shot("22-photo-compare")
+        rule.onNodeWithText("Slider").performClick()
+        Thread.sleep(500)
+        shot("23-photo-compare-slider")
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onAllNodes(hasClickLabel("Open photo"))[0].performClick()
+        waitForText("Pose")
+        Thread.sleep(500)
+        shot("24-photo-detail")
         rule.onNodeWithContentDescription("Back").performClick()
 
         rule.onNodeWithText("Workout").performClick()

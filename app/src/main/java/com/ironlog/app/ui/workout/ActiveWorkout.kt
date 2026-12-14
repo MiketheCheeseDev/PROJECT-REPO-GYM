@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import com.ironlog.app.data.model.Equipment
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -300,6 +302,7 @@ fun ActiveWorkoutScreen(
     var confirmEmpty by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var restFor by remember { mutableStateOf<WorkoutExerciseWithSets?>(null) }
+    var plates by remember { mutableStateOf<PlateRequest?>(null) }
 
     // Exercises chosen in the picker come back through the saved state of this screen.
     val picked by backStackEntry.savedStateHandle.getStateFlow<LongArray?>(PICKED_EXERCISES, null)
@@ -434,6 +437,7 @@ fun ActiveWorkoutScreen(
                     vm = vm,
                     onError = { msg -> scope.launchUi { snackbar.showSnackbar(msg) } },
                     onRest = { restFor = ex },
+                    onPlates = { kg -> plates = PlateRequest(kg?.let { kgToUnit(it, settings.unit) }) },
                     onReplace = {
                         vm.pendingReplace = ex.workoutExercise.id
                         onPickExercises(true, "Replace exercise")
@@ -516,6 +520,9 @@ fun ActiveWorkoutScreen(
             onDismiss = { confirmDiscard = false },
         )
     }
+    plates?.let { request ->
+        PlateCalculatorDialog(initial = request.initial, onDismiss = { plates = null })
+    }
     restFor?.let { ex ->
         RestTimePickerDialog(
             current = ex.workoutExercise.restSeconds ?: ex.exercise.restSeconds,
@@ -527,6 +534,12 @@ fun ActiveWorkoutScreen(
         )
     }
 }
+
+/** The plate calculator is open, starting at [initial] in the user's unit. */
+private data class PlateRequest(val initial: Double?)
+
+/** Equipment loaded with plates, where the plate calculator is offered. */
+private val PlateLoaded = setOf(Equipment.BARBELL, Equipment.EZ_BAR, Equipment.SMITH, Equipment.MACHINE)
 
 // Column widths of the set table, shared by the header and the rows.
 private val ColSet = 32.dp
@@ -543,6 +556,7 @@ private fun ExerciseBlock(
     vm: ActiveWorkoutViewModel,
     onError: (String) -> Unit,
     onRest: () -> Unit,
+    onPlates: (Double?) -> Unit,
     onReplace: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -575,6 +589,21 @@ private fun ExerciseBlock(
                             leadingIcon = { Icon(Icons.Outlined.Timer, null) },
                             onClick = { menu = false; onRest() },
                         )
+                        if (type == ExerciseType.WEIGHT_REPS && ex.exercise.equipment in PlateLoaded) {
+                            DropdownMenuItem(
+                                text = { Text("Plate calculator") },
+                                leadingIcon = { Icon(Icons.Outlined.Calculate, null) },
+                                onClick = {
+                                    menu = false
+                                    // The next set to lift: its weight, else last time's; with all done, the last set.
+                                    val next = sets.indexOfFirst { !it.done }
+                                    onPlates(
+                                        if (next >= 0) sets[next].weightKg ?: hints.getOrNull(next)?.weightKg
+                                        else sets.lastOrNull()?.weightKg,
+                                    )
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Move up") },
                             leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) },

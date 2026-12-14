@@ -112,15 +112,16 @@ private fun formatDisplay(kind: MetricKind, value: Double, unit: WeightUnit): St
     MetricKind.DURATION -> formatSeconds(value.toInt())
 }
 
-fun formatRecord(kind: RecordKind, records: ExerciseRecords, unit: WeightUnit): String {
-    val v = records.valueOf(kind) ?: return "–"
-    return when (kind) {
-        RecordKind.HEAVIEST -> formatWeight(v, unit)
-        RecordKind.ONE_REP_MAX -> "${formatDecimal(kgToUnit(v, unit), 1)} ${unit.label}"
-        RecordKind.SET_VOLUME -> formatVolume(v, unit)
-        RecordKind.REPS -> "${v.toInt()} reps"
-        RecordKind.DURATION -> formatSeconds(v.toInt())
-    }
+fun formatRecord(kind: RecordKind, records: ExerciseRecords, unit: WeightUnit): String =
+    records.valueOf(kind)?.let { formatRecordValue(kind, it, unit) } ?: "–"
+
+/** A record value (kg, reps or seconds, by [kind]) as shown to the user. */
+fun formatRecordValue(kind: RecordKind, value: Double, unit: WeightUnit): String = when (kind) {
+    RecordKind.HEAVIEST -> formatWeight(value, unit)
+    RecordKind.ONE_REP_MAX -> "${formatDecimal(kgToUnit(value, unit), 1)} ${unit.label}"
+    RecordKind.SET_VOLUME -> formatVolume(value, unit)
+    RecordKind.REPS -> "${value.toInt()} reps"
+    RecordKind.DURATION -> formatSeconds(value.toInt())
 }
 
 private val dateFormat = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
@@ -172,6 +173,13 @@ fun ExerciseDetailScreen(exerciseId: Long, onBack: () -> Unit, onEdit: () -> Uni
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (ex.secondaryMuscles.isNotEmpty()) {
+                        Text(
+                            "Also works: " + ex.secondaryMuscles.joinToString(", ") { it.label },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (ex.notes.isNotBlank()) {
                         Text(ex.notes, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = Dimens.s))
                     }
