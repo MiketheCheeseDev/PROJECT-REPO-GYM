@@ -34,6 +34,8 @@ class WorkoutRepository(
 
     suspend fun getFull(id: Long): WorkoutWithExercises? = dao.getFull(id)
 
+    suspend fun countFinishedBefore(time: Long): Int = dao.countFinishedBefore(time)
+
     suspend fun startEmpty(): Long {
         dao.getActive()?.let { return it.id }
         val now = clock()
@@ -113,6 +115,16 @@ class WorkoutRepository(
     }
 
     suspend fun updateSet(set: WorkoutSetEntity) = dao.updateSet(set)
+
+    suspend fun setWeight(setId: Long, weightKg: Double?) = dao.setWeight(setId, weightKg)
+    suspend fun setReps(setId: Long, reps: Int?) = dao.setReps(setId, reps)
+    suspend fun setDuration(setId: Long, seconds: Int?) = dao.setDuration(setId, seconds)
+    suspend fun setType(setId: Long, type: SetType) = dao.setType(setId, type)
+    suspend fun setDone(setId: Long, done: Boolean) = dao.setDone(setId, done)
+    suspend fun setWorkoutName(workoutId: Long, name: String) = dao.setWorkoutName(workoutId, name)
+    suspend fun setWorkoutNotes(workoutId: Long, notes: String) = dao.setWorkoutNotes(workoutId, notes)
+    suspend fun setExerciseNotes(workoutExerciseId: Long, notes: String) = dao.setExerciseNotes(workoutExerciseId, notes)
+    suspend fun setExerciseRest(workoutExerciseId: Long, seconds: Int?) = dao.setExerciseRest(workoutExerciseId, seconds)
 
     suspend fun deleteSet(setId: Long) = dao.deleteSet(setId)
 

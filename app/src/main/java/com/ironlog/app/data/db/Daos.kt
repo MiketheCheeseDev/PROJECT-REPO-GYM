@@ -151,6 +151,9 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout WHERE id = :id")
     suspend fun get(id: Long): WorkoutEntity?
 
+    @Query("SELECT COUNT(*) FROM workout WHERE endedAt IS NOT NULL AND startedAt < :before")
+    suspend fun countFinishedBefore(before: Long): Int
+
     @Insert
     suspend fun insertWorkout(workout: WorkoutEntity): Long
 
@@ -189,6 +192,34 @@ interface WorkoutDao {
 
     @Update
     suspend fun updateSets(sets: List<WorkoutSetEntity>)
+
+    // Single-column updates, so quick edits to different fields never overwrite each other.
+    @Query("UPDATE workout_set SET weightKg = :weightKg WHERE id = :id")
+    suspend fun setWeight(id: Long, weightKg: Double?)
+
+    @Query("UPDATE workout_set SET reps = :reps WHERE id = :id")
+    suspend fun setReps(id: Long, reps: Int?)
+
+    @Query("UPDATE workout_set SET durationSec = :durationSec WHERE id = :id")
+    suspend fun setDuration(id: Long, durationSec: Int?)
+
+    @Query("UPDATE workout_set SET type = :type WHERE id = :id")
+    suspend fun setType(id: Long, type: com.ironlog.app.data.model.SetType)
+
+    @Query("UPDATE workout_set SET done = :done WHERE id = :id")
+    suspend fun setDone(id: Long, done: Boolean)
+
+    @Query("UPDATE workout SET name = :name WHERE id = :id")
+    suspend fun setWorkoutName(id: Long, name: String)
+
+    @Query("UPDATE workout SET notes = :notes WHERE id = :id")
+    suspend fun setWorkoutNotes(id: Long, notes: String)
+
+    @Query("UPDATE workout_exercise SET notes = :notes WHERE id = :id")
+    suspend fun setExerciseNotes(id: Long, notes: String)
+
+    @Query("UPDATE workout_exercise SET restSeconds = :restSeconds WHERE id = :id")
+    suspend fun setExerciseRest(id: Long, restSeconds: Int?)
 
     @Query("SELECT * FROM workout_set WHERE id = :id")
     suspend fun getSet(id: Long): WorkoutSetEntity?

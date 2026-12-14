@@ -55,7 +55,9 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.graphicsMode", "NATIVE")
-            it.systemProperty("ironlog.screenshotDir", rootProject.file("screenshots").absolutePath)
+            // Screenshot tour runs only with -Pscreenshots, and writes to app/build/screenshots.
+            it.systemProperty("ironlog.screenshots", (project.findProperty("screenshots") != null).toString())
+            it.systemProperty("ironlog.screenshotDir", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
             it.maxHeapSize = "3g"
         }
     }
