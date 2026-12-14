@@ -1,6 +1,9 @@
+// Maven Central answers 429 (rate limited) to GitHub's build machines, so everything from it is
+// fetched from Google's mirror of Maven Central first (same files), and Central is only a fallback.
 pluginManagement {
     repositories {
         google()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -9,12 +12,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // Maven Central answers 429 (rate limited) for the 150 MB Robolectric runtime jar, so that
-        // one artifact comes from Google's mirror of Maven Central: the same file, served reliably.
-        exclusiveContent {
-            forRepository { maven("https://maven-central.storage-download.googleapis.com/maven2/") }
-            filter { includeModule("org.robolectric", "android-all-instrumented") }
-        }
+        maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
     }
 }
