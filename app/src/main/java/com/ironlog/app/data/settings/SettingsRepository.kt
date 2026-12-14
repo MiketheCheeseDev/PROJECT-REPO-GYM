@@ -3,6 +3,7 @@ package com.ironlog.app.data.settings
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -22,7 +23,21 @@ data class Settings(
     val defaultRestSeconds: Int = 90,
     val restTimerEnabled: Boolean = true,
     val keepScreenOn: Boolean = true,
-)
+    /** Plate calculator: bar weight and the plates the gym has, per unit, in that unit. */
+    val barKg: Double = 20.0,
+    val barLb: Double = 45.0,
+    val platesKg: List<Double> = listOf(25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 1.25),
+    val platesLb: List<Double> = listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5),
+) {
+    fun barFor(unit: WeightUnit): Double = if (unit == WeightUnit.KG) barKg else barLb
+    fun platesFor(unit: WeightUnit): List<Double> = if (unit == WeightUnit.KG) platesKg else platesLb
+}
+
+/** Plate sizes offered in settings, largest first. */
+fun standardPlates(unit: WeightUnit): List<Double> = when (unit) {
+    WeightUnit.KG -> listOf(50.0, 25.0, 20.0, 15.0, 10.0, 5.0, 2.5, 2.0, 1.25, 1.0, 0.5, 0.25)
+    WeightUnit.LB -> listOf(100.0, 55.0, 45.0, 35.0, 25.0, 15.0, 10.0, 5.0, 2.5, 1.25)
+}
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -35,6 +50,11 @@ class SettingsRepository(private val context: Context) {
         val defaultRest = intPreferencesKey("default_rest")
         val restTimer = booleanPreferencesKey("rest_timer")
         val keepScreenOn = booleanPreferencesKey("keep_screen_on")
+        val barKg = doublePreferencesKey("bar_kg")
+        val barLb = doublePreferencesKey("bar_lb")
+        val platesKg = stringPreferencesKey("plates_kg")
+        val platesLb = stringPreferencesKey("plates_lb")
+        val seedVersion = intPreferencesKey("seed_version")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { it.toSettings() }
@@ -51,6 +71,10 @@ class SettingsRepository(private val context: Context) {
             defaultRestSeconds = this[Keys.defaultRest] ?: d.defaultRestSeconds,
             restTimerEnabled = this[Keys.restTimer] ?: d.restTimerEnabled,
             keepScreenOn = this[Keys.keepScreenOn] ?: d.keepScreenOn,
+            barKg = this[Keys.barKg] ?: d.barKg,
+            barLb = this[Keys.barLb] ?: d.barLb,
+            platesKg = this[Keys.platesKg]?.let(::parsePlates) ?: d.platesKg,
+            platesLb = this[Keys.platesLb]?.let(::parsePlates) ?: d.platesLb,
         )
     }
 
@@ -61,7 +85,24 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDefaultRest(seconds: Int) = context.dataStore.edit { it[Keys.defaultRest] = seconds }
     suspend fun setRestTimerEnabled(value: Boolean) = context.dataStore.edit { it[Keys.restTimer] = value }
     suspend fun setKeepScreenOn(value: Boolean) = context.dataStore.edit { it[Keys.keepScreenOn] = value }
+
+    suspend fun setBar(unit: WeightUnit, weight: Double) = context.dataStore.edit {
+        it[if (unit == WeightUnit.KG) Keys.barKg else Keys.barLb] = weight
+    }
+
+    suspend fun setPlates(unit: WeightUnit, plates: List<Double>) = context.dataStore.edit {
+        it[if (unit == WeightUnit.KG) Keys.platesKg else Keys.platesLb] =
+            plates.distinct().sortedDescending().joinToString(",")
+    }
+
+    /** Version of the built-in exercise data applied to this install (see ExerciseRepository). */
+    suspend fun seedVersion(): Int = context.dataStore.data.first()[Keys.seedVersion] ?: 0
+
+    suspend fun setSeedVersion(version: Int) = context.dataStore.edit { it[Keys.seedVersion] = version }
 }
+
+private fun parsePlates(text: String): List<Double> =
+    text.split(',').mapNotNull { it.toDoubleOrNull() }.filter { it > 0 }
 
 private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =
     name?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: default

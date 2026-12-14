@@ -8,6 +8,7 @@ import com.ironlog.app.data.model.DraftExercise
 import com.ironlog.app.data.model.DraftSet
 import com.ironlog.app.data.model.RoutineDraft
 import com.ironlog.app.data.model.SetType
+import com.ironlog.app.data.photos.PhotoStore
 import com.ironlog.app.data.repo.ExerciseRepository
 import com.ironlog.app.data.repo.RoutineRepository
 import com.ironlog.app.data.repo.WorkoutRepository
@@ -160,13 +161,13 @@ class WorkoutFlowTest {
     @Test fun backupRoundTripRestoresEverything() = runBlocking {
         logBench(80.0 to 5, 80.0 to 5)
         routines.createFromWorkout(workouts.observeFinished().first().first().workout.id, "From workout")
-        val manager = BackupManager(db)
+        val manager = manager(db)
         val text = manager.encode(manager.createBackup())
 
         // Wipe and restore into a fresh database.
         val other = IronlogDatabase.inMemory(ApplicationProvider.getApplicationContext())
-        val otherManager = BackupManager(other)
-        otherManager.restore(otherManager.decode(text))
+        val otherManager = manager(other)
+        otherManager.restore(otherManager.decode(text), stagedPhotos = null)
         val restored = WorkoutRepository(other).observeFinished().first()
         assertEquals(1, restored.size)
         assertEquals(2, restored.single().exercises.single().sets.size)
@@ -177,6 +178,11 @@ class WorkoutFlowTest {
 
     @Test(expected = com.ironlog.app.data.backup.BackupException::class)
     fun garbageIsRejected() {
-        BackupManager(db).decode("{\"hello\":1}")
+        manager(db).decode("{\"hello\":1}")
+    }
+
+    private fun manager(database: IronlogDatabase): BackupManager {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        return BackupManager(database, PhotoStore(context), context.cacheDir)
     }
 }

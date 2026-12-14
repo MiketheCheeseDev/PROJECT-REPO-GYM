@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import com.ironlog.app.data.backup.BackupManager
 import com.ironlog.app.data.db.IronlogDatabase
+import com.ironlog.app.data.photos.PhotoStore
+import com.ironlog.app.data.repo.BodyRepository
 import com.ironlog.app.data.repo.ExerciseRepository
 import com.ironlog.app.data.repo.RoutineRepository
 import com.ironlog.app.data.repo.WorkoutRepository
@@ -22,7 +24,8 @@ class AppContainer(context: Context, val database: IronlogDatabase = IronlogData
     val routines = RoutineRepository(database)
     val workouts = WorkoutRepository(database)
     val settings = SettingsRepository(context)
-    val backup = BackupManager(database)
+    val body = BodyRepository(database, PhotoStore(context))
+    val backup = BackupManager(database, body.photos, context.cacheDir)
     val restTimer = RestTimer(context, appScope)
 }
 
@@ -34,6 +37,9 @@ class IronlogApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         RestNotifications.createChannels(this)
-        container.appScope.launch { container.exercises.ensureSeeded() }
+        container.appScope.launch {
+            container.exercises.ensureSeeded()
+            container.exercises.applySeedUpdates(container.settings)
+        }
     }
 }

@@ -34,6 +34,10 @@ interface ExerciseDao {
     @Update
     suspend fun update(exercise: ExerciseEntity)
 
+    /** Fills in secondary muscles of a built-in exercise that has none yet. */
+    @Query("UPDATE exercise SET secondaryMuscles = :muscles WHERE isCustom = 0 AND name = :name AND secondaryMuscles = ''")
+    suspend fun fillSecondaryMuscles(name: String, muscles: String)
+
     @Delete
     suspend fun delete(exercise: ExerciseEntity)
 
@@ -266,7 +270,75 @@ interface BackupDao {
     @Insert suspend fun insertWorkoutExercises(rows: List<WorkoutExerciseEntity>)
     @Insert suspend fun insertWorkoutSets(rows: List<WorkoutSetEntity>)
 
+    @Query("SELECT * FROM measurement_type") suspend fun measurementTypes(): List<MeasurementTypeEntity>
+    @Query("SELECT * FROM measurement") suspend fun measurements(): List<MeasurementEntity>
+    @Query("SELECT * FROM progress_photo") suspend fun photos(): List<ProgressPhotoEntity>
+
+    @Insert suspend fun insertMeasurementTypes(rows: List<MeasurementTypeEntity>)
+    @Insert suspend fun insertMeasurements(rows: List<MeasurementEntity>)
+    @Insert suspend fun insertPhotos(rows: List<ProgressPhotoEntity>)
+
     @Query("DELETE FROM workout") suspend fun clearWorkouts()
     @Query("DELETE FROM routine") suspend fun clearRoutines()
     @Query("DELETE FROM exercise") suspend fun clearExercises()
+    @Query("DELETE FROM measurement") suspend fun clearMeasurements()
+    @Query("DELETE FROM measurement_type") suspend fun clearMeasurementTypes()
+    @Query("DELETE FROM progress_photo") suspend fun clearPhotos()
+}
+
+@Dao
+interface BodyDao {
+    @Query("SELECT * FROM measurement_type ORDER BY position, id")
+    fun observeTypes(): Flow<List<MeasurementTypeEntity>>
+
+    @Query("SELECT * FROM measurement_type ORDER BY position, id")
+    suspend fun types(): List<MeasurementTypeEntity>
+
+    @Query("SELECT * FROM measurement_type WHERE id = :id")
+    fun observeType(id: Long): Flow<MeasurementTypeEntity?>
+
+    @Query("SELECT COALESCE(MAX(position), -1) FROM measurement_type")
+    suspend fun maxTypePosition(): Int
+
+    @Insert
+    suspend fun insertType(type: MeasurementTypeEntity): Long
+
+    @Update
+    suspend fun updateTypes(types: List<MeasurementTypeEntity>)
+
+    @Query("DELETE FROM measurement_type WHERE id = :id")
+    suspend fun deleteType(id: Long)
+
+    @Query("SELECT * FROM measurement ORDER BY takenAt, id")
+    fun observeMeasurements(): Flow<List<MeasurementEntity>>
+
+    @Query("SELECT * FROM measurement WHERE typeId = :typeId ORDER BY takenAt, id")
+    fun observeMeasurements(typeId: Long): Flow<List<MeasurementEntity>>
+
+    @Insert
+    suspend fun insertMeasurements(rows: List<MeasurementEntity>)
+
+    @Update
+    suspend fun updateMeasurement(row: MeasurementEntity)
+
+    @Query("DELETE FROM measurement WHERE id = :id")
+    suspend fun deleteMeasurement(id: Long)
+
+    @Query("SELECT * FROM progress_photo ORDER BY takenAt DESC, id DESC")
+    fun observePhotos(): Flow<List<ProgressPhotoEntity>>
+
+    @Query("SELECT * FROM progress_photo WHERE id = :id")
+    fun observePhoto(id: Long): Flow<ProgressPhotoEntity?>
+
+    @Query("SELECT * FROM progress_photo WHERE id = :id")
+    suspend fun photo(id: Long): ProgressPhotoEntity?
+
+    @Insert
+    suspend fun insertPhoto(photo: ProgressPhotoEntity): Long
+
+    @Update
+    suspend fun updatePhoto(photo: ProgressPhotoEntity)
+
+    @Query("DELETE FROM progress_photo WHERE id = :id")
+    suspend fun deletePhoto(id: Long)
 }

@@ -1,11 +1,13 @@
 package com.ironlog.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
+import androidx.room.TypeConverter
 import com.ironlog.app.data.model.Equipment
 import com.ironlog.app.data.model.ExerciseType
 import com.ironlog.app.data.model.MuscleGroup
@@ -24,6 +26,9 @@ data class ExerciseEntity(
     /** Rest after each set; null means the default from settings. */
     val restSeconds: Int? = null,
     val notes: String = "",
+    /** Muscles that work along with [muscle]; they count as half a set in the statistics. */
+    @ColumnInfo(defaultValue = "")
+    val secondaryMuscles: List<MuscleGroup> = emptyList(),
 )
 
 @Serializable
@@ -120,6 +125,52 @@ data class WorkoutSetEntity(
     val durationSec: Int? = null,
     val done: Boolean = false,
 )
+
+/** Something the user measures, like "Left arm" in "cm". Name and unit are free text. */
+@Serializable
+@Entity(tableName = "measurement_type")
+data class MeasurementTypeEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val unit: String,
+    val position: Int = 0,
+)
+
+@Serializable
+@Entity(
+    tableName = "measurement",
+    foreignKeys = [
+        ForeignKey(MeasurementTypeEntity::class, ["id"], ["typeId"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("typeId"), Index("takenAt")],
+)
+data class MeasurementEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val typeId: Long,
+    val value: Double,
+    val takenAt: Long,
+)
+
+/** A progress photo. The image is a file in the app's private storage, named [fileName]. */
+@Serializable
+@Entity(tableName = "progress_photo", indices = [Index("takenAt")])
+data class ProgressPhotoEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val fileName: String,
+    val takenAt: Long,
+    /** "Front", "Side", "Back" or empty. */
+    val pose: String = "",
+    val note: String = "",
+)
+
+class Converters {
+    @TypeConverter
+    fun musclesToText(muscles: List<MuscleGroup>): String = muscles.joinToString(",") { it.name }
+
+    @TypeConverter
+    fun textToMuscles(text: String): List<MuscleGroup> =
+        text.split(',').mapNotNull { name -> MuscleGroup.entries.firstOrNull { it.name == name } }
+}
 
 // ---- Read models (joined rows) ----
 

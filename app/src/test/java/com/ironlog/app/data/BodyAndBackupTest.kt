@@ -1,0 +1,172 @@
+package com.ironlog.app.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.ironlog.app.data.backup.BackupManager
+import com.ironlog.app.data.backup.workoutsCsv
+import com.ironlog.app.data.db.ExerciseEntity
+import com.ironlog.app.data.db.IronlogDatabase
+import com.ironlog.app.data.db.WorkoutEntity
+import com.ironlog.app.data.db.WorkoutExerciseEntity
+import com.ironlog.app.data.db.WorkoutExerciseWithSets
+import com.ironlog.app.data.db.WorkoutSetEntity
+import com.ironlog.app.data.db.WorkoutWithExercises
+import com.ironlog.app.data.model.Equipment
+import com.ironlog.app.data.model.MuscleGroup
+import com.ironlog.app.data.model.WeightUnit
+import com.ironlog.app.data.photos.PhotoStore
+import com.ironlog.app.data.repo.BodyRepository
+import com.ironlog.app.data.repo.ExerciseRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.ZoneOffset
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [34])
+class BodyAndBackupTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private lateinit var db: IronlogDatabase
+    private lateinit var store: PhotoStore
+    private lateinit var body: BodyRepository
+    private lateinit var backup: BackupManager
+
+    @Before fun setUp() = runBlocking {
+        db = IronlogDatabase.inMemory(context)
+        store = PhotoStore(context)
+        store.replaceAll(null)
+        body = BodyRepository(db, store)
+        backup = BackupManager(db, store, context.cacheDir)
+        ExerciseRepository(db).ensureSeeded()
+    }
+
+    @After fun tearDown() = db.close()
+
+    private fun jpeg(width: Int, height: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(200, 120, 60)) }
+        return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+    }
+
+    @Test fun measurementTypesCanBeAddedMovedAndDeleted() = runBlocking {
+        body.addTypes(listOf("Body weight" to "kg", "Left arm" to "cm", "Waist" to "cm"))
+        val ids = body.observeTypes().first().map { it.id }
+        body.moveType(ids[2], -1)
+        assertEquals(listOf("Body weight", "Waist", "Left arm"), body.observeTypes().first().map { it.name })
+        body.moveType(ids[0], -1) // already first: nothing happens
+        assertEquals("Body weight", body.observeTypes().first().first().name)
+
+        body.log(mapOf(ids[1] to 38.0, ids[2] to 84.5), takenAt = 1_000)
+        body.deleteType(ids[1])
+        assertEquals(listOf(84.5), body.observeMeasurements().first().map { it.value })
+    }
+
+    @Test fun importedPhotosAreScaledDownAndStoredPrivately() = runBlocking {
+        val bytes = jpeg(3000, 1000)
+        val id = body.addPhoto({ ByteArrayInputStream(bytes) }, fallbackTakenAt = 42)
+        val photo = body.observePhoto(id).first()!!
+        assertEquals(42, photo.takenAt)
+        val file = store.file(photo.fileName)
+        assertTrue(file.path.startsWith(context.filesDir.path))
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        assertEquals(PhotoStore.MAX_SIDE, bounds.outWidth)
+
+        body.deletePhoto(photo)
+        assertFalse(file.exists())
+    }
+
+    @Test fun zipBackupBringsBackMeasurementsAndPhotos() = runBlocking {
+        body.addTypes(listOf("Left arm" to "cm"))
+        val type = body.observeTypes().first().single()
+        body.log(mapOf(type.id to 38.5), takenAt = 1_000)
+        val photoId = body.addPhoto({ ByteArrayInputStream(jpeg(400, 600)) })
+        val photo = body.observePhoto(photoId).first()!!.copy(pose = "Front", note = "start")
+        body.updatePhoto(photo)
+
+        val out = ByteArrayOutputStream()
+        val summary = backup.export(out)
+        assertEquals(1, summary.photos)
+
+        // Lose everything, then restore.
+        body.deletePhoto(photo)
+        body.deleteType(type.id)
+        backup.import(ByteArrayInputStream(out.toByteArray()))
+
+        val restored = body.observePhotos().first().single()
+        assertEquals("Front", restored.pose)
+        assertTrue(store.file(restored.fileName).exists())
+        assertEquals(38.5, body.observeMeasurements().first().single().value, 0.0)
+    }
+
+    @Test fun version1JsonBackupStillRestoresAndGetsSecondaryMuscles() = runBlocking {
+        val current = Json.parseToJsonElement(backup.encode(backup.createBackup())).jsonObject
+        // Rebuild the file as version 1 wrote it: no new lists, no secondary muscles.
+        val v1 = JsonObject(
+            current.filterKeys { it !in setOf("measurementTypes", "measurements", "photos") } +
+                mapOf(
+                    "version" to JsonPrimitive(1),
+                    "exercises" to JsonArray(current["exercises"]!!.jsonArray.map { e -> JsonObject(e.jsonObject - "secondaryMuscles") }),
+                )
+        )
+        backup.import(ByteArrayInputStream(v1.toString().toByteArray()))
+        val bench = ExerciseRepository(db).observeAll().first().first { it.name == "Bench Press (Barbell)" }
+        assertEquals(listOf(MuscleGroup.TRICEPS, MuscleGroup.SHOULDERS), bench.secondaryMuscles)
+    }
+
+    @Test fun zipEntriesCannotWriteOutsideThePhotoFolder() = runBlocking {
+        val json = backup.encode(backup.createBackup())
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("backup.json")); zip.write(json.toByteArray()); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("photos/../../evil.jpg")); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("../evil2.jpg")); zip.write(byteArrayOf(1, 2, 3)); zip.closeEntry()
+        }
+        backup.import(ByteArrayInputStream(out.toByteArray()))
+        assertFalse(File(context.cacheDir, "evil.jpg").exists())
+        assertFalse(File(context.filesDir, "evil.jpg").exists())
+        assertFalse(File(context.cacheDir.parentFile, "evil2.jpg").exists())
+        assertEquals(0, store.dir.listFiles()!!.size)
+    }
+
+    @Test fun csvHasOneRowPerCompletedSetInTheChosenUnit() {
+        val exercise = ExerciseEntity(id = 1, name = "Bench, flat", muscle = MuscleGroup.CHEST, equipment = Equipment.BARBELL)
+        val workout = WorkoutWithExercises(
+            WorkoutEntity(id = 1, name = "Push \"A\"", startedAt = 0, endedAt = 3_600_000),
+            listOf(
+                WorkoutExerciseWithSets(
+                    WorkoutExerciseEntity(id = 1, workoutId = 1, exerciseId = 1, position = 0),
+                    exercise,
+                    listOf(
+                        WorkoutSetEntity(id = 1, workoutExerciseId = 1, position = 0, weightKg = 100.0, reps = 5, done = true),
+                        WorkoutSetEntity(id = 2, workoutExerciseId = 1, position = 1, weightKg = 100.0, reps = 3, done = false),
+                    ),
+                )
+            ),
+        )
+        val lines = workoutsCsv(listOf(workout), WeightUnit.LB, ZoneOffset.UTC).trim().lines()
+        assertEquals(2, lines.size)
+        assertEquals("1970-01-01 00:00,\"Push \"\"A\"\"\",\"Bench, flat\",1,Normal,220.46,lb,5,,", lines[1])
+    }
+}
