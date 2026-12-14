@@ -6,14 +6,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
-data class WeekCount(val weekStart: LocalDate, val workouts: Int, val volumeKg: Double)
+data class WeekCount(val weekStart: LocalDate, val workouts: Int, val volumeKg: Double, val millis: Long = 0)
 
-data class WorkoutPoint(val startedAt: Long, val volumeKg: Double)
+data class WorkoutPoint(val startedAt: Long, val volumeKg: Double, val millis: Long = 0)
 
 private fun weekStartOf(date: LocalDate, firstDay: DayOfWeek): LocalDate =
     date.with(TemporalAdjusters.previousOrSame(firstDay))
 
-/** Workouts and volume per week for the last [weeks] weeks, oldest first, including empty weeks. */
+/** Workouts, volume and time per week for the last [weeks] weeks, oldest first, including empty weeks. */
 fun weeklyCounts(
     points: List<WorkoutPoint>,
     weeks: Int,
@@ -26,7 +26,7 @@ fun weeklyCounts(
     val grouped = points.groupBy { weekStartOf(Instant.ofEpochMilli(it.startedAt).atZone(zone).toLocalDate(), firstDay) }
     return starts.map { start ->
         val inWeek = grouped[start].orEmpty()
-        WeekCount(start, inWeek.size, inWeek.sumOf { it.volumeKg })
+        WeekCount(start, inWeek.size, inWeek.sumOf { it.volumeKg }, inWeek.sumOf { it.millis })
     }
 }
 
