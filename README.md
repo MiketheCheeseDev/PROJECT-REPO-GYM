@@ -20,10 +20,15 @@ workouts per week (with a streak), a lift record or a body measurement, with an 
 Strength ranks from Beginner to Elite for bench, squat, deadlift and overhead press, by best
 estimated 1RM against body weight. Screens, set ticks, lists and charts are animated.
 
+Look: a dark theme with your accent color, set in Barlow and Barlow Condensed. Numbers lead
+everywhere (weights, volume, times, ranks), and the workout home opens with this week's workouts and
+a strip of the days you trained.
+
 The designs and the decisions behind them are in
 [docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md),
-[docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md) and
-[docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md](docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md).
+[docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md),
+[docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md](docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md) and
+[docs/superpowers/specs/2026-12-15-design-pass-design.md](docs/superpowers/specs/2026-12-15-design-pass-design.md).
 
 ## Install on your phone
 
@@ -94,7 +99,9 @@ PNGs to `app/build/screenshots`:
 
 - Built-in exercises: `app/src/main/java/com/ironlog/app/data/SeedExercises.kt` (seeded only into
   an empty database, so on an existing install add new ones in the app instead)
-- Colors, spacing, type: `app/src/main/java/com/ironlog/app/ui/theme/Theme.kt`
+- Colors, spacing, type: `app/src/main/java/com/ironlog/app/ui/theme/Theme.kt`. The fonts are in
+  `app/src/main/res/font` (Barlow by The Barlow Project Authors, SIL Open Font License 1.1, see
+  [docs/FONT-LICENSE-Barlow.txt](docs/FONT-LICENSE-Barlow.txt))
 - Accent colors offered in Settings: `Accent` in `app/src/main/java/com/ironlog/app/data/model/Enums.kt`
 - Default settings: `app/src/main/java/com/ironlog/app/data/settings/SettingsRepository.kt`
 

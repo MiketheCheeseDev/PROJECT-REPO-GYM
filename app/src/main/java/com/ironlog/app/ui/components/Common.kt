@@ -34,7 +34,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.ironlog.app.data.model.SetType
 import com.ironlog.app.domain.formatSeconds
 import com.ironlog.app.ui.theme.Dimens
+import com.ironlog.app.ui.theme.NumberFieldStyle
 
 @Composable
 fun SectionHeader(
@@ -248,11 +248,7 @@ fun <T> SyncedNumberField(
         },
         enabled = enabled,
         singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(
-            color = colors.onSurface,
-            textAlign = TextAlign.Center,
-            fontWeight = FontWeight.SemiBold,
-        ),
+        textStyle = NumberFieldStyle.copy(color = colors.onSurface, textAlign = TextAlign.Center),
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,
             imeAction = ImeAction.Next,
@@ -272,7 +268,7 @@ fun <T> SyncedNumberField(
                 if (text.isEmpty()) {
                     Text(
                         placeholder,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = NumberFieldStyle,
                         color = colors.onSurfaceVariant.copy(alpha = 0.6f),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -285,12 +281,18 @@ fun <T> SyncedNumberField(
     )
 }
 
-/** Value over label, used in rows of workout numbers. */
+/** Value over label, used in rows of workout numbers. The number leads, the label follows. */
 @Composable
-fun StatItem(label: String, value: String, modifier: Modifier = Modifier) {
+fun StatItem(label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified) {
     Column(modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = MaterialTheme.typography.headlineSmall, color = valueColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

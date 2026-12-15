@@ -63,6 +63,7 @@ import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
 import com.ironlog.app.ui.components.NumberInputDialog
 import com.ironlog.app.ui.components.SectionHeader
+import com.ironlog.app.ui.components.StatItem
 import com.ironlog.app.ui.components.SurfaceCard
 import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
@@ -287,19 +288,20 @@ fun RanksScreen(onBack: () -> Unit) {
 private fun RankLadder(r: LiftRank, bodyWeightKg: Double, standard: RankStandard, unit: WeightUnit) {
     val weights = levelWeightsKg(r.lift, bodyWeightKg, standard)
     SurfaceCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(r.lift.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text(r.lift.label, style = MaterialTheme.typography.titleMedium)
+        val oneRm = r.oneRepMaxKg
+        if (oneRm != null && r.level != null) {
+            Row(Modifier.fillMaxWidth().padding(top = Dimens.s)) {
+                StatItem("Level", r.level.label, Modifier.weight(1f), valueColor = MaterialTheme.colorScheme.primary)
+                StatItem("Best est. 1RM", rankWeight(oneRm, unit), Modifier.weight(1f))
+            }
+        } else {
             Text(
-                r.level?.label ?: "Not logged",
-                style = MaterialTheme.typography.titleSmall,
-                color = if (r.level != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                "Log ${r.lift.exerciseName} to get a rank.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            r.oneRepMaxKg?.let { "Best est. 1RM ${rankWeight(it, unit)}" } ?: "Log ${r.lift.exerciseName} to get a rank.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         val next = r.nextLevel
         if (next != null && r.kgToNext != null) {
             val from = r.level?.let { l -> if (l == RankLevel.BEGINNER) 0.0 else weights[l.ordinal - 1] } ?: 0.0

@@ -16,8 +16,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ironlog.app.R
 import com.ironlog.app.data.model.Accent
 import com.ironlog.app.data.model.ThemeMode
 import com.ironlog.app.data.settings.Settings
@@ -34,6 +39,8 @@ object Dimens {
     val fieldHeight = 36.dp
     val touch = 48.dp
     val iconSmall = 18.dp
+    /** Height of a day in the week strip on the workout home. */
+    val weekDay = 44.dp
     /** Bottom space so the last list row is not hidden behind a floating button. */
     val fabClearance = 88.dp
 }
@@ -109,15 +116,66 @@ private fun lightScheme(accent: Color): ColorScheme {
     )
 }
 
+/** Barlow for reading: road and rail signage letters, calm at small sizes. */
+private val Barlow = FontFamily(
+    Font(R.font.barlow_regular, FontWeight.Normal),
+    Font(R.font.barlow_medium, FontWeight.Medium),
+    Font(R.font.barlow_semibold, FontWeight.SemiBold),
+)
+
+/** Barlow Condensed for numbers and titles: reads like the figures stamped on a plate. */
+private val BarlowCondensed = FontFamily(
+    Font(R.font.barlow_condensed_semibold, FontWeight.SemiBold),
+    Font(R.font.barlow_condensed_bold, FontWeight.Bold),
+)
+
+/** Tabular figures, so weights line up in columns and timers do not jitter. */
+private const val TABULAR = "tnum"
+
+private fun TextStyle.text(weight: FontWeight, spacing: Double) =
+    copy(fontFamily = Barlow, fontWeight = weight, letterSpacing = spacing.sp, fontFeatureSettings = TABULAR)
+
+private fun TextStyle.numerals(weight: FontWeight, size: Int, line: Int) = copy(
+    fontFamily = BarlowCondensed,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = 0.sp,
+    fontFeatureSettings = TABULAR,
+)
+
+/**
+ * Condensed bold for display and headline (the numbers) and for titleLarge (screen titles in the
+ * top bar); Barlow for everything else. Screens pick roles, never sizes.
+ */
 private val AppTypography = Typography().let { t ->
     t.copy(
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        titleSmall = t.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = t.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        displayLarge = t.displayLarge.numerals(FontWeight.Bold, 60, 64),
+        displayMedium = t.displayMedium.numerals(FontWeight.Bold, 52, 56),
+        displaySmall = t.displaySmall.numerals(FontWeight.Bold, 40, 44),
+        headlineLarge = t.headlineLarge.numerals(FontWeight.Bold, 34, 40),
+        headlineMedium = t.headlineMedium.numerals(FontWeight.Bold, 30, 36),
+        headlineSmall = t.headlineSmall.numerals(FontWeight.Bold, 24, 30),
+        titleLarge = t.titleLarge.numerals(FontWeight.SemiBold, 26, 32),
+        titleMedium = t.titleMedium.text(FontWeight.SemiBold, 0.1),
+        titleSmall = t.titleSmall.text(FontWeight.SemiBold, 0.1),
+        bodyLarge = t.bodyLarge.text(FontWeight.Normal, 0.15),
+        bodyMedium = t.bodyMedium.text(FontWeight.Normal, 0.15),
+        bodySmall = t.bodySmall.text(FontWeight.Normal, 0.2),
+        labelLarge = t.labelLarge.text(FontWeight.SemiBold, 0.2),
+        labelMedium = t.labelMedium.text(FontWeight.Medium, 0.3),
+        labelSmall = t.labelSmall.text(FontWeight.Medium, 0.3),
     )
 }
+
+/** Numbers typed into set rows: condensed and larger than body text, inside the same field height. */
+val NumberFieldStyle: TextStyle = TextStyle(
+    fontFamily = BarlowCondensed,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 20.sp,
+    lineHeight = 24.sp,
+    fontFeatureSettings = TABULAR,
+)
 
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),

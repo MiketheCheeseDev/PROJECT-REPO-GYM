@@ -52,3 +52,22 @@ fun weekStreak(
     }
     return streak
 }
+
+data class WeekDay(val date: LocalDate, val trained: Boolean, val isToday: Boolean, val isFuture: Boolean)
+
+data class ThisWeek(val days: List<WeekDay>, val workouts: Int)
+
+/** The seven days of the week that holds [today], first day first, and how many workouts it has so far. */
+fun thisWeek(
+    starts: List<Long>,
+    today: LocalDate = LocalDate.now(),
+    zone: ZoneId = ZoneId.systemDefault(),
+    firstDay: DayOfWeek = DayOfWeek.MONDAY,
+): ThisWeek {
+    val first = weekStartOf(today, firstDay)
+    val dates = (0L..6L).map { first.plusDays(it) }
+    val inWeek = starts.map { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }.filter { it in dates }
+    val trained = inWeek.toSet()
+    val days = dates.map { WeekDay(it, it in trained, it == today, it.isAfter(today)) }
+    return ThisWeek(days, inWeek.size)
+}

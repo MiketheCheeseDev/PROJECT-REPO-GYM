@@ -33,4 +33,28 @@ class StatsTest {
     @Test fun noWorkoutsNoStreak() {
         assertEquals(0, weekStreak(emptyList(), today, zone))
     }
+    @Test fun thisWeekHasSevenDaysFromMondayWithTodayAndFutureMarked() {
+        val week = thisWeek(emptyList(), today, zone)
+        assertEquals(7, week.days.size)
+        assertEquals(LocalDate.parse("2026-12-14"), week.days.first().date)
+        assertEquals(LocalDate.parse("2026-12-20"), week.days.last().date)
+        assertEquals(listOf(false, false, true, false, false, false, false), week.days.map { it.isToday })
+        assertEquals(listOf(false, false, false, true, true, true, true), week.days.map { it.isFuture })
+        assertEquals(0, week.workouts)
+    }
+
+    @Test fun thisWeekMarksTrainedDaysAndCountsEveryWorkoutInTheWeek() {
+        val starts = listOf(at("2026-12-14"), at("2026-12-14"), at("2026-12-16"), at("2026-12-13"), at("2026-12-21"))
+            .map { it.startedAt }
+        val week = thisWeek(starts, today, zone)
+        assertEquals(listOf(true, false, true, false, false, false, false), week.days.map { it.trained })
+        assertEquals(3, week.workouts)
+    }
+
+    @Test fun thisWeekUsesTheLocalDayOfTheWorkout() {
+        // 23:30 UTC on Tuesday is already Wednesday in UTC+2.
+        val late = LocalDate.parse("2026-12-15").atTime(23, 30).toInstant(ZoneOffset.UTC).toEpochMilli()
+        val week = thisWeek(listOf(late), today, ZoneOffset.ofHours(2))
+        assertEquals(listOf(false, false, true, false, false, false, false), week.days.map { it.trained })
+    }
 }
