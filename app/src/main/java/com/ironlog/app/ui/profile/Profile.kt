@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.Timer
@@ -97,6 +98,7 @@ import com.ironlog.app.domain.workoutVolumeKg
 import com.ironlog.app.timer.RestTimer
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
+import com.ironlog.app.ui.coach.CoachSettingsSection
 import com.ironlog.app.ui.components.BarChart
 import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.NumberInputDialog
@@ -156,6 +158,7 @@ fun ProfileScreen(
     onOpenSettings: () -> Unit,
     onOpenStatistics: () -> Unit,
     onOpenCalendar: () -> Unit,
+    onOpenCoach: () -> Unit,
     onOpenGoals: () -> Unit,
     onAddGoal: () -> Unit,
     onOpenGoal: (Long) -> Unit,
@@ -197,6 +200,9 @@ fun ProfileScreen(
             }
             item {
                 ProfileLink(Icons.Outlined.CalendarMonth, "Calendar", "Every day you trained", onOpenCalendar)
+            }
+            item {
+                ProfileLink(Icons.Outlined.Forum, "Coach", "Ask about your training", onOpenCoach)
             }
             item { GoalsCard(onOpenAll = onOpenGoals, onAdd = onAddGoal, onOpen = onOpenGoal) }
             item { RanksCard(onOpen = onOpenRanks) }
@@ -491,10 +497,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.clickable { csvLauncher.launch("ironlog-workouts-${LocalDate.now()}.csv") },
             )
 
+            CoachSettingsSection(inset)
+
             SectionHeader("About", inset)
             Text(
-                "Ironlog ${appVersion(context)}. Your data stays on this phone. Progress photos are never part of " +
-                    "Android's automatic Google backup; only a backup file you export yourself contains them.",
+                "Ironlog ${appVersion(context)}. Your data stays on this phone, except what you send to the coach " +
+                    "when you ask it a question. Progress photos are never part of Android's automatic Google backup; " +
+                    "only a backup file you export yourself contains them.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = inset,

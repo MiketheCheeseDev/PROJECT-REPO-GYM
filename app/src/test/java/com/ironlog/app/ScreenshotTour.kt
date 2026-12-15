@@ -53,7 +53,7 @@ import org.robolectric.shadows.ShadowDialog
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi")
+@Config(sdk = [34], qualifiers = "w400dp-h860dp-xhdpi", application = TourApp::class)
 class ScreenshotTour {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
@@ -363,6 +363,42 @@ class ScreenshotTour {
         waitForText("Other")
         shot("09c-settings-plates")
         rule.onNodeWithText("Cancel").performClick()
+        rule.onNode(vScroll()).performScrollToNode(hasText("except what you send to the coach", substring = true))
+        shot("09d-settings-coach")
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // Coach: no key yet, adding one, the first question with its consent, the answer.
+        rule.onNode(vScroll()).performScrollToNode(hasText("Ask about your training"))
+        rule.onNodeWithText("Coach").performClick()
+        waitForText("Add API key")
+        shot("29-coach-setup")
+        // The key dialog has a text field, which never settles here; CoachDialogsTest shoots it.
+        rule.onNodeWithContentDescription("Back").performClick()
+        runBlocking { ApplicationProvider.getApplicationContext<IronlogApp>().container.coach.saveKey("tour-key") }
+        rule.onNodeWithText("Coach").performClick()
+        waitForText("How much progress did I make?")
+        shot("30-coach-ready")
+        rule.onNodeWithText("How much progress did I make?").performClick()
+        waitForText("Send to Google?")
+        dialogShot("31-coach-consent")
+        rule.onNodeWithText("Send").performClick()
+        waitForText("Solid progress")
+        shot("32-coach-answer")
+        rule.onNodeWithContentDescription("Coach options").performClick()
+        rule.onNodeWithText("What gets sent").performClick()
+        waitForText("Weight unit")
+        dialogShot("33-coach-sent")
+        rule.onNodeWithText("Close").performClick()
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // With a key saved, Settings can list the models it may use.
+        rule.onNodeWithContentDescription("Settings").performClick()
+        rule.onNode(vScroll()).performScrollToNode(hasText("except what you send to the coach", substring = true))
+        rule.onNodeWithText("Model").performClick()
+        rule.onNodeWithText("Check key").performClick()
+        waitForText("gemini-3.8-pro")
+        dialogShot("09e-settings-model")
+        rule.onNodeWithText("Close").performClick()
         rule.onNodeWithContentDescription("Back").performClick()
 
         // Body: measurements, one measurement, logging, adding types.

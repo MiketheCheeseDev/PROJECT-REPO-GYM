@@ -56,6 +56,7 @@ import com.ironlog.app.ui.body.LogMeasurementsScreen
 import com.ironlog.app.ui.body.MeasurementDetailScreen
 import com.ironlog.app.ui.body.PhotoCompareScreen
 import com.ironlog.app.ui.body.PhotoDetailScreen
+import com.ironlog.app.ui.coach.CoachScreen
 import com.ironlog.app.ui.exercises.ExerciseDetailScreen
 import com.ironlog.app.ui.exercises.ExerciseEditorScreen
 import com.ironlog.app.ui.exercises.ExerciseLibraryScreen
@@ -102,6 +103,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class PhotoCompareRoute(val firstId: Long, val secondId: Long)
 @Serializable object StatisticsRoute
 @Serializable object CalendarRoute
+@Serializable object CoachRoute
 @Serializable object GoalsRoute
 @Serializable object RanksRoute
 @Serializable data class GoalEditorRoute(val goalId: Long = -1)
@@ -225,6 +227,7 @@ fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
                     onOpenSettings = { navController.navigate(SettingsRoute) },
                     onOpenStatistics = { navController.navigate(StatisticsRoute) },
                     onOpenCalendar = { navController.navigate(CalendarRoute) },
+                    onOpenCoach = { navController.navigate(CoachRoute) },
                     onOpenGoals = { navController.navigate(GoalsRoute) },
                     onAddGoal = { navController.navigate(GoalEditorRoute()) },
                     onOpenGoal = { navController.navigate(GoalEditorRoute(it)) },
@@ -307,6 +310,9 @@ fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
                     onOpenExercise = { navController.navigate(ExerciseDetailRoute(it)) },
                     onOpenWorkout = { navController.navigate(WorkoutDetailRoute(it)) },
                 )
+            }
+            composable<CoachRoute> {
+                CoachScreen(onBack = { navController.popBackStack() })
             }
             composable<CalendarRoute> {
                 CalendarScreen(
