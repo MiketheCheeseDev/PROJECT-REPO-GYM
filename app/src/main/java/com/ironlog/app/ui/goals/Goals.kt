@@ -34,59 +34,27 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.ironlog.app.AppContainer
 import com.ironlog.app.data.model.GoalKind
-import com.ironlog.app.data.model.WeightUnit
 import com.ironlog.app.domain.GoalProgress
-import com.ironlog.app.domain.RecordKind
-import com.ironlog.app.domain.formatDecimal
+import com.ironlog.app.domain.goalDetail
+import com.ironlog.app.domain.goalTitle
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
 import com.ironlog.app.ui.components.EmptyState
 import com.ironlog.app.ui.components.SectionHeader
 import com.ironlog.app.ui.components.SurfaceCard
 import com.ironlog.app.ui.exercises.formatDate
-import com.ironlog.app.ui.exercises.formatRecordValue
 import com.ironlog.app.ui.theme.Dimens
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
-import java.time.format.DateTimeFormatter
 
 class GoalsViewModel(c: AppContainer) : ViewModel() {
     val progress: StateFlow<List<GoalProgress>?> = c.goals.observeProgress()
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-}
-
-/** A goal's target or current value with its unit: "100 kg", "12 reps", "1:30", "80 cm", "3". */
-fun formatGoalValue(p: GoalProgress, value: Double, unit: WeightUnit): String = when (p.goal.kind) {
-    GoalKind.WEEKLY_WORKOUTS -> value.toInt().toString()
-    GoalKind.LIFT -> formatRecordValue(p.goal.recordKind ?: RecordKind.HEAVIEST, value, unit)
-    GoalKind.MEASUREMENT -> "${formatDecimal(value, 1)} ${p.unit}".trim()
-}
-
-fun goalTitle(p: GoalProgress): String = when (p.goal.kind) {
-    GoalKind.WEEKLY_WORKOUTS -> "Workouts per week"
-    GoalKind.LIFT -> p.subject
-    GoalKind.MEASUREMENT -> p.subject
-}
-
-/** "2 of 3 this week · 4 week streak", "Heaviest weight 92.5 kg of 100 kg", "84 cm, target 80 cm". */
-fun goalDetail(p: GoalProgress, unit: WeightUnit): String = when (p.goal.kind) {
-    GoalKind.WEEKLY_WORKOUTS -> {
-        val count = "${(p.current ?: 0.0).toInt()} of ${p.goal.target.toInt()} this week"
-        if (p.streak > 0) "$count · ${p.streak} week streak" else count
-    }
-    GoalKind.LIFT -> {
-        val kind = p.goal.recordKind ?: RecordKind.HEAVIEST
-        val now = p.current?.let { formatGoalValue(p, it, unit) } ?: "no sets yet"
-        "${kind.label}: $now, target ${formatGoalValue(p, p.goal.target, unit)}"
-    }
-    GoalKind.MEASUREMENT -> {
-        val now = p.current?.let { formatGoalValue(p, it, unit) } ?: "–"
-        "Now $now, target ${formatGoalValue(p, p.goal.target, unit)}"
-    }
 }
 
 private val shortDay = DateTimeFormatter.ofPattern("d MMM")

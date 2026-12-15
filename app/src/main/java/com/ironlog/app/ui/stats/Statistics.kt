@@ -63,6 +63,7 @@ import com.ironlog.app.domain.RecordEvent
 import com.ironlog.app.domain.StatsPeriod
 import com.ironlog.app.domain.formatDecimal
 import com.ironlog.app.domain.formatDuration
+import com.ironlog.app.domain.formatRecordValue
 import com.ironlog.app.domain.formatVolume
 import com.ironlog.app.domain.inPeriod
 import com.ironlog.app.domain.muscleExercises
@@ -80,7 +81,6 @@ import com.ironlog.app.ui.components.SectionHeader
 import com.ironlog.app.ui.components.StatItem
 import com.ironlog.app.ui.components.SurfaceCard
 import com.ironlog.app.ui.exercises.formatDate
-import com.ironlog.app.ui.exercises.formatRecordValue
 import com.ironlog.app.ui.theme.Dimens
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers

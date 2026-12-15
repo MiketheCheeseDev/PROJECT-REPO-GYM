@@ -54,6 +54,7 @@ import com.ironlog.app.data.model.GoalKind
 import com.ironlog.app.data.model.WeightUnit
 import com.ironlog.app.domain.RecordKind
 import com.ironlog.app.domain.formatDecimal
+import com.ironlog.app.domain.formatRecordValue
 import com.ironlog.app.domain.kgToUnit
 import com.ironlog.app.domain.parseDecimal
 import com.ironlog.app.domain.recordKindsFor
@@ -65,7 +66,6 @@ import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.DatePickerDialogFor
 import com.ironlog.app.ui.components.SectionHeader
 import com.ironlog.app.ui.exercises.formatDate
-import com.ironlog.app.ui.exercises.formatRecordValue
 import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
 import kotlinx.coroutines.flow.MutableStateFlow

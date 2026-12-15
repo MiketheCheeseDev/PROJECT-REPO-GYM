@@ -15,8 +15,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,8 +29,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,9 +47,8 @@ import com.ironlog.app.domain.RecordKind
 import com.ironlog.app.domain.SessionStat
 import com.ironlog.app.domain.computeRecords
 import com.ironlog.app.domain.formatDecimal
+import com.ironlog.app.domain.formatRecordValue
 import com.ironlog.app.domain.formatSeconds
-import com.ironlog.app.domain.formatVolume
-import com.ironlog.app.domain.formatWeight
 import com.ironlog.app.domain.kgToUnit
 import com.ironlog.app.domain.recordKindsFor
 import com.ironlog.app.domain.sessionsOf
@@ -62,13 +61,13 @@ import com.ironlog.app.ui.components.LineChart
 import com.ironlog.app.ui.components.SectionHeader
 import com.ironlog.app.ui.components.StatItem
 import com.ironlog.app.ui.theme.Dimens
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 class ExerciseDetailViewModel(c: AppContainer, exerciseId: Long) : ViewModel() {
     val exercise: StateFlow<ExerciseEntity?> =
@@ -114,15 +113,6 @@ private fun formatDisplay(kind: MetricKind, value: Double, unit: WeightUnit): St
 
 fun formatRecord(kind: RecordKind, records: ExerciseRecords, unit: WeightUnit): String =
     records.valueOf(kind)?.let { formatRecordValue(kind, it, unit) } ?: "–"
-
-/** A record value (kg, reps or seconds, by [kind]) as shown to the user. */
-fun formatRecordValue(kind: RecordKind, value: Double, unit: WeightUnit): String = when (kind) {
-    RecordKind.HEAVIEST -> formatWeight(value, unit)
-    RecordKind.ONE_REP_MAX -> "${formatDecimal(kgToUnit(value, unit), 1)} ${unit.label}"
-    RecordKind.SET_VOLUME -> formatVolume(value, unit)
-    RecordKind.REPS -> "${value.toInt()} reps"
-    RecordKind.DURATION -> formatSeconds(value.toInt())
-}
 
 private val dateFormat = DateTimeFormatter.ofPattern("EEE, d MMM yyyy")
 private val shortDate = DateTimeFormatter.ofPattern("d MMM")

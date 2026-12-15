@@ -61,7 +61,9 @@ import com.ironlog.app.data.repo.NewRecord
 import com.ironlog.app.domain.GoalProgress
 import com.ironlog.app.domain.completedSetCount
 import com.ironlog.app.domain.formatDuration
+import com.ironlog.app.domain.formatGoalValue
 import com.ironlog.app.domain.formatVolume
+import com.ironlog.app.domain.goalTitle
 import com.ironlog.app.domain.workoutVolumeKg
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
@@ -73,8 +75,6 @@ import com.ironlog.app.ui.components.TextInputDialog
 import com.ironlog.app.ui.components.setTypeColor
 import com.ironlog.app.ui.exercises.formatDate
 import com.ironlog.app.ui.exercises.setLine
-import com.ironlog.app.ui.goals.formatGoalValue
-import com.ironlog.app.ui.goals.goalTitle
 import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
 import com.ironlog.app.ui.theme.Motion
