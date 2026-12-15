@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -122,6 +123,20 @@ class CoachViewModel(private val c: AppContainer) : ViewModel() {
     private val _error = MutableStateFlow<CoachError?>(null)
     val error: StateFlow<CoachError?> = _error.asStateFlow()
 
+    /**
+     * The conversation ended with a question when the screen opened: its request was cancelled by
+     * leaving the screen or by the app closing, so it needs a Retry.
+     */
+    private val _unanswered = MutableStateFlow(false)
+    val unanswered: StateFlow<Boolean> = _unanswered.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val first = c.coach.observeMessages().first()
+            if (!_sending.value) _unanswered.value = first.lastOrNull()?.role == CoachMessageEntity.USER
+        }
+    }
+
     fun send(question: String) = request { c.coach.ask(question) }
     fun retry() = request { c.coach.retry() }
 
@@ -129,6 +144,7 @@ class CoachViewModel(private val c: AppContainer) : ViewModel() {
         if (_sending.value) return
         _sending.value = true
         _error.value = null
+        _unanswered.value = false
         viewModelScope.launch {
             try {
                 block()
@@ -152,6 +168,7 @@ class CoachViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch {
             c.coach.clear()
             _error.value = null
+            _unanswered.value = false
         }
     }
 
@@ -166,6 +183,7 @@ fun CoachScreen(onBack: () -> Unit) {
     val messages by vm.messages.collectAsStateWithLifecycle()
     val sending by vm.sending.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
+    val unanswered by vm.unanswered.collectAsStateWithLifecycle()
     val hasKey by keys.hasKey.collectAsStateWithLifecycle()
     val settings = LocalSettings.current
 
@@ -191,7 +209,8 @@ fun CoachScreen(onBack: () -> Unit) {
 
     val list = messages.orEmpty()
     val intro = list.isEmpty() && hasKey == true
-    val itemCount = list.size + listOf(intro, sending, error != null, hasKey == false).count { it }
+    val retryCard = unanswered && !sending && error == null && hasKey == true
+    val itemCount = list.size + listOf(intro, sending, error != null, retryCard, hasKey == false).count { it }
     LaunchedEffect(itemCount) {
         if (itemCount > 0) listState.animateScrollToItem(itemCount - 1)
     }
@@ -252,6 +271,9 @@ fun CoachScreen(onBack: () -> Unit) {
                     item {
                         ErrorCard(e, onRetry = vm::retry, onKey = { editKey = true }, onModel = { pickModel = true })
                     }
+                }
+                if (retryCard) {
+                    item { UnansweredCard(onRetry = vm::retry) }
                 }
                 if (hasKey == false) {
                     item { SetupCard(onAddKey = { editKey = true }) }
@@ -368,6 +390,14 @@ private fun ErrorCard(error: CoachError, onRetry: () -> Unit, onKey: () -> Unit,
             }
             if (error != CoachError.MissingKey) TextButton(onClick = onRetry) { Text("Retry") }
         }
+    }
+}
+
+@Composable
+private fun UnansweredCard(onRetry: () -> Unit) {
+    SurfaceCard {
+        Text("No answer yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) { Text("Retry") }
     }
 }
 
