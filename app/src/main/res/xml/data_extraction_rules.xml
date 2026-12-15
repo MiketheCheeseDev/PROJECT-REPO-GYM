@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12 and newer. Progress photos never go to Google's cloud backup. A direct transfer to a
-     new phone (cable or local Wi-Fi, no server) still takes everything. -->
+     new phone (cable or local Wi-Fi, no server) still takes them. The coach's API key goes nowhere:
+     it is encrypted with a key that stays in this phone's Keystore, so a copy would be useless. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="progress_photos/" />
+        <exclude domain="sharedpref" path="coach_secret.xml" />
     </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="coach_secret.xml" />
+    </device-transfer>
 </data-extraction-rules>

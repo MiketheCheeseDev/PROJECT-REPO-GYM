@@ -22,11 +22,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MeasurementEntity::class,
         ProgressPhotoEntity::class,
         GoalEntity::class,
+        CoachMessageEntity::class,
     ],
     // Version 2 adds measurements, progress photos and secondary muscles. Version 3 splits back,
-    // shoulders and core into finer muscles and adds goals. Every schema is exported to app/schemas; a new version
-    // needs a migration (see MigrationTest), never a wipe.
-    version = 3,
+    // shoulders and core into finer muscles and adds goals. Version 4 adds the coach's conversation.
+    // Every schema is exported to app/schemas; a new version needs a migration (see MigrationTest), never a wipe.
+    version = 4,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
@@ -38,6 +39,7 @@ abstract class IronlogDatabase : RoomDatabase() {
     abstract fun backupDao(): BackupDao
     abstract fun bodyDao(): BodyDao
     abstract fun goalDao(): GoalDao
+    abstract fun coachDao(): CoachDao
 
     companion object {
         const val NAME = "ironlog.db"
@@ -67,9 +69,21 @@ abstract class IronlogDatabase : RoomDatabase() {
             }
         }
 
+        /** The coach's conversation gets its table. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Same statement as in schemas/4.json.
+                db.execSQL(CREATE_COACH_MESSAGE)
+            }
+        }
+
+        private const val CREATE_COACH_MESSAGE =
+            "CREATE TABLE IF NOT EXISTS `coach_message` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `role` TEXT NOT NULL, " +
+                "`text` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `inputTokens` INTEGER, `outputTokens` INTEGER)"
+
         fun create(context: Context, name: String = NAME): IronlogDatabase =
             Room.databaseBuilder(context, IronlogDatabase::class.java, name)
-                .addMigrations(MIGRATION_2_3)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                 .build()
 
         fun inMemory(context: Context): IronlogDatabase =

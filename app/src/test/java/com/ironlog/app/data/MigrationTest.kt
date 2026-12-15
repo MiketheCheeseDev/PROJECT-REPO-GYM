@@ -97,6 +97,21 @@ class MigrationTest {
         db.close()
     }
 
+    /** Version 4 adds the coach's conversation table and touches nothing else. */
+    @Test fun version3DataSurvivesAndCoachTableExists() {
+        helper.createDatabase(dbName, 3).apply {
+            execSQL("INSERT INTO workout (id, name, notes, startedAt, endedAt, routineId) VALUES (1, 'Morning workout', '', 1000, 3601000, NULL)")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(dbName, 4, true, IronlogDatabase.MIGRATION_3_4).apply {
+            execSQL("INSERT INTO coach_message (role, text, createdAt, inputTokens, outputTokens) VALUES ('user', 'Hi', 1, NULL, NULL)")
+            query("SELECT name FROM workout").use { assertEquals(true, it.moveToFirst()); assertEquals("Morning workout", it.getString(0)) }
+            query("SELECT COUNT(*) FROM coach_message").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+            close()
+        }
+    }
+
     /** Seed version 3 gives built-in exercises their finer muscles and leaves custom ones alone. */
     @Test fun seedVersion3RetagsBuiltInsOnly() {
         val context = ApplicationProvider.getApplicationContext<Context>()

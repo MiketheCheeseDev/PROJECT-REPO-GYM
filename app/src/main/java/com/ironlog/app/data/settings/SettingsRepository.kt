@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.ironlog.app.data.coach.DEFAULT_COACH_MODEL
 import com.ironlog.app.data.model.Accent
 import com.ironlog.app.data.model.ThemeMode
 import com.ironlog.app.data.model.WeightUnit
@@ -33,6 +34,10 @@ data class Settings(
     val rankStandard: RankStandard? = null,
     /** Show a suggested weight and reps above each lift in a running workout. */
     val showTargets: Boolean = true,
+    /** Gemini model the coach asks. */
+    val coachModel: String = DEFAULT_COACH_MODEL,
+    /** The user agreed that questions and a training summary go to Google. */
+    val coachConsent: Boolean = false,
 ) {
     fun barFor(unit: WeightUnit): Double = if (unit == WeightUnit.KG) barKg else barLb
     fun platesFor(unit: WeightUnit): List<Double> = if (unit == WeightUnit.KG) platesKg else platesLb
@@ -62,6 +67,8 @@ class SettingsRepository(private val context: Context) {
         val seedVersion = intPreferencesKey("seed_version")
         val rankStandard = stringPreferencesKey("rank_standard")
         val showTargets = booleanPreferencesKey("show_targets")
+        val coachModel = stringPreferencesKey("coach_model")
+        val coachConsent = booleanPreferencesKey("coach_consent")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { it.toSettings() }
@@ -84,6 +91,8 @@ class SettingsRepository(private val context: Context) {
             platesLb = this[Keys.platesLb]?.let(::parsePlates) ?: d.platesLb,
             rankStandard = this[Keys.rankStandard]?.let { n -> RankStandard.entries.firstOrNull { it.name == n } },
             showTargets = this[Keys.showTargets] ?: d.showTargets,
+            coachModel = this[Keys.coachModel] ?: d.coachModel,
+            coachConsent = this[Keys.coachConsent] ?: d.coachConsent,
         )
     }
 
@@ -96,6 +105,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setKeepScreenOn(value: Boolean) = context.dataStore.edit { it[Keys.keepScreenOn] = value }
     suspend fun setRankStandard(value: RankStandard) = context.dataStore.edit { it[Keys.rankStandard] = value.name }
     suspend fun setShowTargets(value: Boolean) = context.dataStore.edit { it[Keys.showTargets] = value }
+    suspend fun setCoachModel(value: String) = context.dataStore.edit { it[Keys.coachModel] = value }
+    suspend fun setCoachConsent(value: Boolean) = context.dataStore.edit { it[Keys.coachConsent] = value }
 
     suspend fun setBar(unit: WeightUnit, weight: Double) = context.dataStore.edit {
         it[if (unit == WeightUnit.KG) Keys.barKg else Keys.barLb] = weight

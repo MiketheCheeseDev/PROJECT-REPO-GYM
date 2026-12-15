@@ -401,3 +401,21 @@ interface GoalDao {
     @Query("UPDATE goal SET achievedAt = :at WHERE id = :id AND achievedAt IS NULL")
     suspend fun markAchieved(id: Long, at: Long)
 }
+
+@Dao
+interface CoachDao {
+    @Query("SELECT * FROM coach_message ORDER BY createdAt ASC, id ASC")
+    fun observeAll(): Flow<List<CoachMessageEntity>>
+
+    @Query("SELECT * FROM coach_message ORDER BY createdAt ASC, id ASC")
+    suspend fun all(): List<CoachMessageEntity>
+
+    @Insert
+    suspend fun insert(message: CoachMessageEntity): Long
+
+    @Query("DELETE FROM coach_message")
+    suspend fun deleteAll()
+
+    @Query("SELECT * FROM coach_message WHERE role = 'model' AND createdAt >= :from")
+    suspend fun answersSince(from: Long): List<CoachMessageEntity>
+}

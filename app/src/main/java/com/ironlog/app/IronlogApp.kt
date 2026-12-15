@@ -3,6 +3,12 @@ package com.ironlog.app
 import android.app.Application
 import android.content.Context
 import com.ironlog.app.data.backup.BackupManager
+import com.ironlog.app.data.coach.ApiKeyStore
+import com.ironlog.app.data.coach.CoachRepository
+import com.ironlog.app.data.coach.EncryptedApiKeyStore
+import com.ironlog.app.data.coach.GeminiClient
+import com.ironlog.app.data.coach.HttpTransport
+import com.ironlog.app.data.coach.UrlConnectionTransport
 import com.ironlog.app.data.db.IronlogDatabase
 import com.ironlog.app.data.photos.PhotoStore
 import com.ironlog.app.data.repo.BodyRepository
@@ -18,8 +24,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** Everything the screens need, created once per app process. */
-class AppContainer(context: Context, val database: IronlogDatabase = IronlogDatabase.create(context)) {
+/**
+ * Everything the screens need, created once per app process. The key store and the network
+ * transport can be swapped, so tests never touch the Keystore or the internet.
+ */
+class AppContainer(
+    context: Context,
+    val database: IronlogDatabase = IronlogDatabase.create(context),
+    apiKeys: ApiKeyStore = EncryptedApiKeyStore.create(context),
+    transport: HttpTransport = UrlConnectionTransport(),
+) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val exercises = ExerciseRepository(database)
     val routines = RoutineRepository(database)
@@ -29,15 +43,18 @@ class AppContainer(context: Context, val database: IronlogDatabase = IronlogData
     val goals = GoalRepository(database)
     val backup = BackupManager(database, body.photos, context.cacheDir)
     val restTimer = RestTimer(context, appScope)
+    val coach = CoachRepository(database, GeminiClient(transport), apiKeys, settings)
 }
 
-class IronlogApp : Application() {
+open class IronlogApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    protected open fun createContainer(): AppContainer = AppContainer(this)
+
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        container = createContainer()
         RestNotifications.createChannels(this)
         container.appScope.launch {
             container.exercises.ensureSeeded()

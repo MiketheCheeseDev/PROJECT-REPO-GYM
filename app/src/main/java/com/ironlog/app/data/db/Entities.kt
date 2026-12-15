@@ -212,6 +212,25 @@ class Converters {
     fun textToMuscle(text: String): MuscleGroup = muscleFromName(text) ?: MuscleGroup.OTHER
 }
 
+/**
+ * One message of the conversation with the coach, [role] "user" or "model". Answers carry the
+ * tokens they cost. Not part of backups: the conversation is disposable.
+ */
+@Entity(tableName = "coach_message")
+data class CoachMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val role: String,
+    val text: String,
+    val createdAt: Long,
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+) {
+    companion object {
+        const val USER = "user"
+        const val MODEL = "model"
+    }
+}
+
 // ---- Read models (joined rows) ----
 
 /** How often and how recently an exercise was done in finished workouts. */
