@@ -9,6 +9,7 @@ import com.ironlog.app.data.db.WorkoutSetEntity
 import com.ironlog.app.data.db.WorkoutWithExercises
 import com.ironlog.app.data.model.SetType
 import com.ironlog.app.domain.RecordKind
+import com.ironlog.app.domain.SessionSets
 import com.ironlog.app.domain.computeRecords
 import com.ironlog.app.domain.newRecords
 import kotlinx.coroutines.flow.Flow
@@ -110,6 +111,10 @@ class WorkoutRepository(
 
     suspend fun previousSets(exerciseId: Long, excludeWorkoutId: Long): List<WorkoutSetEntity> =
         exerciseDao.previousSets(exerciseId, excludeWorkoutId)
+
+    /** The exercise's sets in its last [limit] finished workouts, newest first, for progression targets. */
+    suspend fun recentSessions(exerciseId: Long, excludeWorkoutId: Long, limit: Int = 3): List<SessionSets> =
+        dao.recentEntries(exerciseId, excludeWorkoutId, limit).map { SessionSets(it.startedAt, dao.setsOf(it.workoutExerciseId)) }
 
     suspend fun addSet(workoutExerciseId: Long): Long {
         val sets = dao.setsOf(workoutExerciseId)

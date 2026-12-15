@@ -247,6 +247,18 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_set WHERE workoutExerciseId = :workoutExerciseId ORDER BY position ASC")
     suspend fun setsOf(workoutExerciseId: Long): List<WorkoutSetEntity>
 
+    /** The exercise's entries in the latest finished workouts, newest first, excluding [excludeWorkoutId]. */
+    @Query(
+        """
+        SELECT we.id AS workoutExerciseId, w.startedAt AS startedAt FROM workout_exercise we
+        JOIN workout w ON we.workoutId = w.id
+        WHERE we.exerciseId = :exerciseId AND w.endedAt IS NOT NULL AND w.id != :excludeWorkoutId
+        ORDER BY w.startedAt DESC, we.position ASC
+        LIMIT :limit
+        """
+    )
+    suspend fun recentEntries(exerciseId: Long, excludeWorkoutId: Long, limit: Int): List<ExerciseEntryRef>
+
     @Query("DELETE FROM workout_set WHERE id = :id")
     suspend fun deleteSet(id: Long)
 

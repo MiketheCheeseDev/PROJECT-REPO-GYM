@@ -260,3 +260,6 @@ data class HistorySet(
     val workoutName: String,
     val startedAt: Long,
 )
+
+/** One workout_exercise row of an exercise and when its workout started. */
+data class ExerciseEntryRef(val workoutExerciseId: Long, val startedAt: Long)

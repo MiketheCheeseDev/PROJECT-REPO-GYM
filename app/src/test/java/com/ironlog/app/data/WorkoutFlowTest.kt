@@ -192,6 +192,21 @@ class WorkoutFlowTest {
         other.close()
     }
 
+    @Test fun recentSessionsReturnsNewestFirstAndSkipsActive() = runBlocking {
+        val olderAt = now
+        logBench(60.0 to 10, 60.0 to 10)
+        val newerAt = now
+        logBench(80.0 to 8)
+        val active = workouts.startEmpty()
+        workouts.addExercises(active, listOf(bench().id))
+
+        val sessions = workouts.recentSessions(bench().id, active)
+
+        assertEquals(listOf(newerAt, olderAt), sessions.map { it.startedAt })
+        assertEquals(listOf(80.0), sessions[0].sets.map { it.weightKg })
+        assertEquals(listOf(60.0, 60.0), sessions[1].sets.map { it.weightKg })
+    }
+
     @Test(expected = com.ironlog.app.data.backup.BackupException::class)
     fun garbageIsRejected() {
         manager(db).decode("{\"hello\":1}")
