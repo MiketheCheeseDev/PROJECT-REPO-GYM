@@ -124,6 +124,20 @@ class WorkoutRepository(
 
     suspend fun updateSet(set: WorkoutSetEntity) = dao.updateSet(set)
 
+    /**
+     * Writes a target into the exercise's sets that are not done, not warm-ups and still empty: no
+     * weight for a weight target, no reps for a reps-only one ([weightKg] null). Typed values stay.
+     */
+    suspend fun fillTarget(workoutExerciseId: Long, weightKg: Double?, reps: Int) = db.withTransaction {
+        val open = dao.setsOf(workoutExerciseId).filter { !it.done && it.type != SetType.WARMUP }
+        val filled = if (weightKg != null) {
+            open.filter { it.weightKg == null }.map { it.copy(weightKg = weightKg, reps = it.reps ?: reps) }
+        } else {
+            open.filter { it.reps == null }.map { it.copy(reps = reps) }
+        }
+        if (filled.isNotEmpty()) dao.updateSets(filled)
+    }
+
     suspend fun setWeight(setId: Long, weightKg: Double?) = dao.setWeight(setId, weightKg)
     suspend fun setReps(setId: Long, reps: Int?) = dao.setReps(setId, reps)
     suspend fun setDuration(setId: Long, seconds: Int?) = dao.setDuration(setId, seconds)

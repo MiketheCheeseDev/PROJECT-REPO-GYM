@@ -207,6 +207,30 @@ class WorkoutFlowTest {
         assertEquals(listOf(60.0, 60.0), sessions[1].sets.map { it.weightKg })
     }
 
+    @Test fun fillTargetOnlyFillsEmptyUndoneWorkingSets() = runBlocking {
+        val id = workouts.startEmpty()
+        workouts.addExercises(id, listOf(bench().id))
+        val weId = workouts.getFull(id)!!.orderedExercises.single().workoutExercise.id
+        repeat(3) { workouts.addSet(weId) }
+        val (warmup, empty, typed, done) = workouts.getFull(id)!!.orderedExercises.single().orderedSets
+        workouts.updateSet(warmup.copy(type = SetType.WARMUP))
+        workouts.updateSet(typed.copy(weightKg = 70.0))
+        workouts.updateSet(done.copy(done = true))
+
+        workouts.fillTarget(weId, 82.5, 8)
+
+        val after = workouts.getFull(id)!!.orderedExercises.single().orderedSets
+        assertEquals(listOf(null, 82.5, 70.0, null), after.map { it.weightKg })
+        assertEquals(listOf(null, 8, null, null), after.map { it.reps })
+        assertEquals(empty.id, after[1].id)
+
+        // Reps-only: fills reps where reps are empty, leaves weight alone.
+        workouts.fillTarget(weId, null, 12)
+        val reps = workouts.getFull(id)!!.orderedExercises.single().orderedSets
+        assertEquals(listOf(null, 8, 12, null), reps.map { it.reps })
+        assertEquals(listOf(null, 82.5, 70.0, null), reps.map { it.weightKg })
+    }
+
     @Test(expected = com.ironlog.app.data.backup.BackupException::class)
     fun garbageIsRejected() {
         manager(db).decode("{\"hello\":1}")

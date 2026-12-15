@@ -31,6 +31,8 @@ data class Settings(
     val platesLb: List<Double> = listOf(45.0, 35.0, 25.0, 10.0, 5.0, 2.5),
     /** Threshold table for strength ranks; null until the owner picks one. */
     val rankStandard: RankStandard? = null,
+    /** Show a suggested weight and reps above each lift in a running workout. */
+    val showTargets: Boolean = true,
 ) {
     fun barFor(unit: WeightUnit): Double = if (unit == WeightUnit.KG) barKg else barLb
     fun platesFor(unit: WeightUnit): List<Double> = if (unit == WeightUnit.KG) platesKg else platesLb
@@ -59,6 +61,7 @@ class SettingsRepository(private val context: Context) {
         val platesLb = stringPreferencesKey("plates_lb")
         val seedVersion = intPreferencesKey("seed_version")
         val rankStandard = stringPreferencesKey("rank_standard")
+        val showTargets = booleanPreferencesKey("show_targets")
     }
 
     val settings: Flow<Settings> = context.dataStore.data.map { it.toSettings() }
@@ -80,6 +83,7 @@ class SettingsRepository(private val context: Context) {
             platesKg = this[Keys.platesKg]?.let(::parsePlates) ?: d.platesKg,
             platesLb = this[Keys.platesLb]?.let(::parsePlates) ?: d.platesLb,
             rankStandard = this[Keys.rankStandard]?.let { n -> RankStandard.entries.firstOrNull { it.name == n } },
+            showTargets = this[Keys.showTargets] ?: d.showTargets,
         )
     }
 
@@ -91,6 +95,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setRestTimerEnabled(value: Boolean) = context.dataStore.edit { it[Keys.restTimer] = value }
     suspend fun setKeepScreenOn(value: Boolean) = context.dataStore.edit { it[Keys.keepScreenOn] = value }
     suspend fun setRankStandard(value: RankStandard) = context.dataStore.edit { it[Keys.rankStandard] = value.name }
+    suspend fun setShowTargets(value: Boolean) = context.dataStore.edit { it[Keys.showTargets] = value }
 
     suspend fun setBar(unit: WeightUnit, weight: Double) = context.dataStore.edit {
         it[if (unit == WeightUnit.KG) Keys.barKg else Keys.barLb] = weight

@@ -44,6 +44,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * Walks through the app with sample data and saves a screenshot of every screen.
@@ -68,6 +69,26 @@ class ScreenshotTour {
         val view = rule.activity.window.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         rule.runOnUiThread { view.draw(android.graphics.Canvas(bitmap)) }
+        File(outDir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /**
+     * A dialog lives in its own window, which the activity's view does not draw: draw the screen,
+     * a scrim, then the dialog's window centred on top.
+     */
+    private fun dialogShot(name: String) {
+        rule.waitForIdle()
+        outDir.mkdirs()
+        val screen = rule.activity.window.decorView
+        val dialog = ShadowDialog.getLatestDialog().window!!.decorView
+        val bitmap = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread {
+            val canvas = android.graphics.Canvas(bitmap)
+            screen.draw(canvas)
+            canvas.drawColor(android.graphics.Color.argb(DialogScrimAlpha, 0, 0, 0))
+            canvas.translate((screen.width - dialog.width) / 2f, (screen.height - dialog.height) / 2f)
+            dialog.draw(canvas)
+        }
         File(outDir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
@@ -230,6 +251,12 @@ class ScreenshotTour {
         waitForText("Plate calculator")
         shot("02a-exercise-menu")
         rule.onNodeWithText("Move up").performClick() // closes the menu; the first exercise stays first
+
+        // Today's target and why.
+        rule.onAllNodesWithText("Target:", substring = true).onFirst().performClick()
+        waitForText("Fill sets")
+        dialogShot("02c-target")
+        rule.onNodeWithText("Close").performClick()
 
         // Exercise picker.
         rule.onNode(vScroll()).performScrollToNode(hasText("Add exercises"))
@@ -396,3 +423,5 @@ class ScreenshotTour {
         shot("11-light-home")
     }
 }
+
+private const val DialogScrimAlpha = 140

@@ -260,6 +260,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setDefaultRest(v: Int) = viewModelScope.launch { c.settings.setDefaultRest(v) }
     fun setRestEnabled(v: Boolean) = viewModelScope.launch { c.settings.setRestTimerEnabled(v) }
     fun setKeepScreenOn(v: Boolean) = viewModelScope.launch { c.settings.setKeepScreenOn(v) }
+    fun setShowTargets(v: Boolean) = viewModelScope.launch { c.settings.setShowTargets(v) }
     fun setBar(unit: WeightUnit, v: Double) = viewModelScope.launch { c.settings.setBar(unit, v) }
     fun setPlates(unit: WeightUnit, v: List<Double>) = viewModelScope.launch { c.settings.setPlates(unit, v) }
 
@@ -428,6 +429,12 @@ fun SettingsScreen(onBack: () -> Unit) {
                 subtitle = "While a workout is running",
                 checked = settings.keepScreenOn,
                 onChecked = vm::setKeepScreenOn,
+            )
+            SwitchRow(
+                title = "Show targets",
+                subtitle = "A suggested weight and reps for each lift, from your last sessions",
+                checked = settings.showTargets,
+                onChecked = vm::setShowTargets,
             )
             if (!exactAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 ListItem(

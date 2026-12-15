@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -96,16 +97,19 @@ import com.ironlog.app.data.model.ExerciseType
 import com.ironlog.app.data.model.SetType
 import com.ironlog.app.data.model.WeightUnit
 import com.ironlog.app.data.settings.Settings
+import com.ironlog.app.domain.ProgressionTarget
 import com.ironlog.app.domain.completedSetCount
 import com.ironlog.app.domain.formatClock
 import com.ironlog.app.domain.formatSeconds
 import com.ironlog.app.domain.formatVolume
+import com.ironlog.app.domain.formatWeight
 import com.ironlog.app.domain.formatWeightValue
 import com.ironlog.app.domain.kgToUnit
 import com.ironlog.app.domain.nearlyEqual
 import com.ironlog.app.domain.parseDecimal
 import com.ironlog.app.domain.parseInt
 import com.ironlog.app.domain.parseSeconds
+import com.ironlog.app.domain.progressionTarget
 import com.ironlog.app.domain.unitToKg
 import com.ironlog.app.domain.workoutVolumeKg
 import com.ironlog.app.timer.RestState
@@ -126,6 +130,7 @@ import com.ironlog.app.ui.theme.Motion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -149,6 +154,19 @@ class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) :
         .distinctUntilChanged()
         .map { ids -> ids.associateWith { c.workouts.previousSets(it, workoutId) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** Today's target per exercise id, while the workout is running and targets are on. */
+    val targets: StateFlow<Map<Long, ProgressionTarget>> = combine(
+        c.workouts.observeFull(workoutId)
+            .map { w -> if (w == null || w.workout.endedAt != null) emptyList() else w.exercises.map { it.exercise }.distinctBy { it.id } }
+            .distinctUntilChanged(),
+        c.settings.settings.map { it.unit to it.showTargets }.distinctUntilChanged(),
+    ) { exercises, (unit, show) ->
+        if (!show) emptyMap()
+        else exercises.mapNotNull { e ->
+            progressionTarget(c.workouts.recentSessions(e.id, workoutId), e.type, e.equipment, unit)?.let { e.id to it }
+        }.toMap()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     val rest: StateFlow<RestState?> = c.restTimer.state
 
@@ -182,6 +200,9 @@ class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) :
     fun setExerciseRest(id: Long, sec: Int?) = write { c.workouts.setExerciseRest(id, sec) }
     fun move(id: Long, delta: Int) = write { c.workouts.moveExercise(workoutId, id, delta) }
     fun remove(id: Long) = write { c.workouts.removeExercise(id) }
+
+    fun fillTarget(workoutExerciseId: Long, target: ProgressionTarget) =
+        write { c.workouts.fillTarget(workoutExerciseId, target.weightKg, target.reps) }
 
     fun copyPrevious(set: WorkoutSetEntity, hint: SetHint) = write {
         c.workouts.setWeight(set.id, hint.weightKg)
@@ -304,6 +325,7 @@ fun ActiveWorkoutScreen(
     val vm = appViewModel { ActiveWorkoutViewModel(it, workoutId) }
     val workout by vm.workout.collectAsStateWithLifecycle()
     val previous by vm.previous.collectAsStateWithLifecycle()
+    val targets by vm.targets.collectAsStateWithLifecycle()
     val rest by vm.rest.collectAsStateWithLifecycle()
     val settings = LocalSettings.current
     val scope = rememberCoroutineScope()
@@ -445,6 +467,7 @@ fun ActiveWorkoutScreen(
                 ExerciseBlock(
                     ex = ex,
                     previous = previous[ex.exercise.id].orEmpty(),
+                    target = targets[ex.exercise.id],
                     settings = settings,
                     showRest = !editing,
                     vm = vm,
@@ -565,6 +588,7 @@ private val ColCheck = 40.dp
 private fun ExerciseBlock(
     ex: WorkoutExerciseWithSets,
     previous: List<WorkoutSetEntity>,
+    target: ProgressionTarget?,
     settings: Settings,
     showRest: Boolean,
     vm: ActiveWorkoutViewModel,
@@ -575,6 +599,7 @@ private fun ExerciseBlock(
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var showTarget by remember { mutableStateOf(false) }
     val type = ex.exercise.type
     val sets = ex.orderedSets
     val matched = matchPrevious(sets, previous)
@@ -644,6 +669,7 @@ private fun ExerciseBlock(
                 }
             }
             Column(Modifier.padding(horizontal = Dimens.m)) {
+                if (target != null) TargetRow(target, settings.unit, onClick = { showTarget = true })
                 NoteField(ex.workoutExercise.notes, { vm.setExerciseNotes(ex.workoutExercise.id, it) }, "Add notes")
                 if (showRest) {
                     Row(
@@ -698,6 +724,43 @@ private fun ExerciseBlock(
                 Text("Add set")
             }
         }
+    }
+    if (showTarget && target != null) {
+        ConfirmDialog(
+            title = "Target: ${targetText(target, settings.unit)}",
+            text = target.reason,
+            confirmLabel = "Fill sets",
+            onConfirm = { showTarget = false; vm.fillTarget(ex.workoutExercise.id, target) },
+            onDismiss = { showTarget = false },
+            destructive = false,
+            dismissLabel = "Close",
+        )
+    }
+}
+
+/** "82.5 kg × 8" or "13 reps". */
+fun targetText(target: ProgressionTarget, unit: WeightUnit): String =
+    target.weightKg?.let { "${formatWeight(it, unit)} × ${target.reps}" } ?: "${target.reps} reps"
+
+/** Today's target under the exercise name, styled like the rest-time row below it; tap for why. */
+@Composable
+private fun TargetRow(target: ProgressionTarget, unit: WeightUnit, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(bottom = Dimens.xs).clip(MaterialTheme.shapes.small).clickable(onClick = onClick),
+    ) {
+        Icon(
+            Icons.AutoMirrored.Outlined.TrendingUp,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(Dimens.iconSmall),
+        )
+        Spacer(Modifier.width(Dimens.xs))
+        Text(
+            "Target: ${targetText(target, unit)}",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
