@@ -1,7 +1,8 @@
 # Ironlog
 
 A personal workout tracker for Android, in the spirit of Hevy, with no paywall and nothing locked.
-Kotlin, Jetpack Compose, Room. Everything stays on the phone; backups are a zip file you export.
+Kotlin, Jetpack Compose, Room. Everything stays on the phone, except the questions you choose to send
+to the optional AI coach; backups are a zip file you export.
 
 What it does: routines, fast set logging with "previous" values, warm-up/drop/failure sets, a rest
 timer with notification, history, personal records (heaviest weight, estimated 1RM, best set
@@ -24,11 +25,41 @@ Look: a dark theme with your accent color, set in Barlow and Barlow Condensed. N
 everywhere (weights, volume, times, ranks), and the workout home opens with this week's workouts and
 a strip of the days you trained.
 
+Targets and coach: during a workout every lift shows a target for today (add weight, match your
+last session, beat your best by a rep, or a 10% deload after a stall), worked out on the phone from
+your last three sessions, and "Fill sets" puts it into the empty sets. The Coach screen (Profile >
+Coach) answers questions like "How much progress did I make?" or "Which lift is stuck?" with
+Google's Gemini, using your own API key.
+
 The designs and the decisions behind them are in
 [docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md),
 [docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md),
-[docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md](docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md) and
-[docs/superpowers/specs/2026-12-15-design-pass-design.md](docs/superpowers/specs/2026-12-15-design-pass-design.md).
+[docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md](docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md),
+[docs/superpowers/specs/2026-12-15-design-pass-design.md](docs/superpowers/specs/2026-12-15-design-pass-design.md) and
+[docs/superpowers/specs/2026-12-15-coach-design.md](docs/superpowers/specs/2026-12-15-coach-design.md).
+
+## Coach and privacy
+
+The coach is off until you add a key, and nothing is sent until you ask a question. The first
+question asks you once to agree before anything leaves the phone.
+
+- **What is sent:** your question, the last 20 messages of the conversation, short instructions for
+  the coach, and a text summary of your training (mostly the last 12 weeks: workouts per week, your
+  main lifts and records, muscles trained, measurements, goals, ranks, routine names and notes).
+  Coach > menu > "What gets sent" shows the exact summary. Progress photos are never sent.
+- **To whom:** Google, through the Gemini API, with your own key. Nothing goes to any other server.
+- **Free keys:** on Google's free tier, Google may use what you send to improve its products. On a
+  paid (billing enabled) key it does not. Pick the key accordingly.
+- **Getting a key:** sign in at [aistudio.google.com](https://aistudio.google.com), choose "Get API
+  key", create one, then paste it in Settings > Coach > Gemini API key (or "Add API key" on the
+  Coach screen). A Google AI Pro subscription does not include an API key by itself; it may come
+  with monthly Gemini API credits that a key from AI Studio can use.
+- **How the key is stored:** encrypted with a key from the Android Keystore, on this phone only. It
+  is not in backups you export, not in Android's cloud backup and not moved to a new phone, so add
+  it again there. Settings > Coach shows the questions and tokens used this month.
+
+The conversation is stored on the phone and "Start over" deletes it. It is not part of exported
+backups.
 
 ## Install on your phone
 
