@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ironlog.app.IronlogApp
 import com.ironlog.app.MainActivity
+import com.ironlog.app.data.db.WorkoutEntity
 import com.ironlog.app.data.model.RoutineDraft
 import com.ironlog.app.widget.LAUNCH_EXTRA
 import com.ironlog.app.widget.LaunchRequest
@@ -41,6 +42,18 @@ class WidgetLaunchTest {
             scenario.recreate()
             rule.waitForIdle()
             assertNull("recreating must not start the routine again", runBlocking { app.container.workouts.getActive() })
+        }
+    }
+
+    @Test fun lastWorkoutWidgetOpensTheFinishedWorkout() {
+        val id = runBlocking {
+            app.container.database.workoutDao().insertWorkout(WorkoutEntity(name = "Bench evening", startedAt = 1_000_000L, endedAt = 4_000_000L))
+        }
+        val intent = Intent(app, MainActivity::class.java).putExtra(LAUNCH_EXTRA, LaunchRequest.OpenWorkout(id).encode())
+
+        ActivityScenario.launch<MainActivity>(intent).use {
+            rule.waitUntil(10_000) { rule.onAllNodesWithText("Bench evening").fetchSemanticsNodes().isNotEmpty() }
+            assertNull("opening a finished workout must not start one", runBlocking { app.container.workouts.getActive() })
         }
     }
 }

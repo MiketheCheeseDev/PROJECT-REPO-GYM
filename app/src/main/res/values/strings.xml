@@ -3,4 +3,8 @@
     <string name="widget_name">This week</string>
     <string name="widget_description">This week\'s workouts and your next routine</string>
     <string name="widget_options">Widget options</string>
+    <string name="start_widget_name">Start</string>
+    <string name="start_widget_description">Starts your next routine with one tap</string>
+    <string name="last_workout_widget_name">Last workout</string>
+    <string name="last_workout_widget_description">Your last workout: time, sets, volume and records</string>
 </resources>

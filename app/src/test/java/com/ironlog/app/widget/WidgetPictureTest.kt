@@ -7,13 +7,19 @@ import android.widget.FrameLayout
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.ExperimentalGlanceApi
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.compose
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ironlog.app.IronlogApp
+import com.ironlog.app.data.db.ExerciseEntity
 import com.ironlog.app.data.db.GoalEntity
 import com.ironlog.app.data.db.WorkoutEntity
+import com.ironlog.app.data.db.WorkoutExerciseEntity
+import com.ironlog.app.data.db.WorkoutSetEntity
+import com.ironlog.app.data.model.Equipment
 import com.ironlog.app.data.model.GoalKind
+import com.ironlog.app.data.model.MuscleGroup
 import com.ironlog.app.data.model.RoutineDraft
 import com.ironlog.app.data.model.ThemeMode
 import kotlinx.coroutines.runBlocking
@@ -43,11 +49,11 @@ class WidgetPictureTest {
     @Before fun checkEnabled() = assumeTrue(System.getProperty("ironlog.screenshots") == "true")
 
     @OptIn(ExperimentalGlanceApi::class)
-    private fun picture(name: String, size: DpSize, options: WidgetOptions? = null): Unit = runBlocking {
+    private fun picture(name: String, size: DpSize, options: WidgetOptions? = null, widget: GlanceAppWidget = IronlogWidget()): Unit = runBlocking {
         val density = app.resources.displayMetrics.density
         val w = (size.width.value * density).toInt()
         val h = (size.height.value * density).toInt()
-        val views = IronlogWidget().compose(app, size = size, state = options?.let(::optionsState))
+        val views = widget.compose(app, size = size, state = options?.let(::optionsState))
         val view = views.apply(app, FrameLayout(app))
         view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, w, h)
@@ -88,11 +94,34 @@ class WidgetPictureTest {
         c.workouts.delete(running)
         c.settings.setThemeMode(ThemeMode.LIGHT)
         picture("43-widget-light", DpSize(320.dp, 160.dp))
+        c.settings.setThemeMode(ThemeMode.DARK)
+
+        picture("44-start", DpSize(180.dp, 80.dp), widget = StartWidget())
+        picture("44b-start-square", DpSize(150.dp, 150.dp), widget = StartWidget())
+        picture("44c-start-button", DpSize(70.dp, 70.dp), widget = StartWidget())
+        val running2 = c.workouts.startEmpty()
+        picture("45-start-running", DpSize(180.dp, 80.dp), widget = StartWidget())
+        c.workouts.delete(running2)
+
+        // Bench press last week and this morning, heavier this morning: three records.
+        val dao = c.database.workoutDao()
+        val bench = c.database.exerciseDao().insert(ExerciseEntity(name = "Bench press", muscle = MuscleGroup.entries.first(), equipment = Equipment.entries.first()))
+        suspend fun benchWorkout(day: LocalDate, hour: Int, minutes: Long, kg: Double, reps: List<Int>) {
+            val start = day.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+            val id = dao.insertWorkout(WorkoutEntity(name = "Push day", startedAt = start, endedAt = start + minutes * MINUTE, routineId = push))
+            val ex = dao.insertExercise(WorkoutExerciseEntity(workoutId = id, exerciseId = bench, position = 0))
+            dao.insertSets(reps.mapIndexed { i, r -> WorkoutSetEntity(workoutExerciseId = ex, position = i, weightKg = kg, reps = r, done = true) })
+        }
+        benchWorkout(today.minusDays(8), 18, 50, 80.0, listOf(8, 8, 8))
+        benchWorkout(today, 7, 56, 85.0, listOf(8, 8, 7, 6))
+        picture("46-last-workout", DpSize(320.dp, 160.dp), widget = LastWorkoutWidget())
+        picture("47-last-workout-small", DpSize(150.dp, 150.dp), widget = LastWorkoutWidget())
     }
 
     private companion object {
         const val MARGIN_DP = 16
         const val HOUR = 3_600_000L
+        const val MINUTE = 60_000L
         const val BACKDROP = 0xFF3A4A5C.toInt()
     }
 }

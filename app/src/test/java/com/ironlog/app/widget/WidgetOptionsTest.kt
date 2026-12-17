@@ -9,6 +9,8 @@ class WidgetOptionsTest {
     /** A sample with values other than the defaults, for each kind. */
     private fun sample(kind: WidgetKind): WidgetOptions = when (kind) {
         WidgetKind.WEEK -> WeekOptions(loud, bottom = WeekBottom.QUICK_START, streak = false)
+        WidgetKind.START -> StartOptions(loud, routine = RoutineChoice.Fixed(3))
+        WidgetKind.LAST_WORKOUT -> LastWorkoutOptions(loud)
     }
 
     @Test fun everyKindRoundTrips() {

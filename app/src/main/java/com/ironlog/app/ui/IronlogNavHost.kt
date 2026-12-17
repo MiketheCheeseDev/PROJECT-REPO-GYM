@@ -155,12 +155,14 @@ fun IronlogNavHost(
 ) {
     val main = appViewModel { MainViewModel(it.workouts) }
     val active by main.active.collectAsStateWithLifecycle()
-    // A widget tap: show the running workout, or the one it starts.
+    // A widget tap: show the running workout, the one it starts, or a finished one.
     LaunchedEffect(launch) {
         val request = launch ?: return@LaunchedEffect
         // Clearing the request changes this effect's key, so it comes after the work.
-        val workoutId = main.workoutFor(request)
-        workoutId?.let { navController.openWorkout(it) }
+        when (request) {
+            is LaunchRequest.OpenWorkout -> navController.navigate(WorkoutDetailRoute(request.id)) { launchSingleTop = true }
+            else -> main.workoutFor(request)?.let { navController.openWorkout(it) }
+        }
         onLaunchHandled()
     }
     val entry by navController.currentBackStackEntryAsState()

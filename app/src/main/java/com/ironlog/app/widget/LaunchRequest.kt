@@ -14,6 +14,7 @@ sealed interface LaunchRequest {
             value == "open" -> OpenRunning
             value == "quick" -> QuickStart
             value.startsWith("start:") -> value.removePrefix("start:").toLongOrNull()?.let { StartRoutine(it) }
+            value.startsWith("workout:") -> value.removePrefix("workout:").toLongOrNull()?.let { OpenWorkout(it) }
             else -> null
         }
     }
@@ -31,5 +32,10 @@ sealed interface LaunchRequest {
     /** Start an empty workout (or show the workout already running). */
     data object QuickStart : LaunchRequest {
         override fun encode() = "quick"
+    }
+
+    /** Show a finished workout. */
+    data class OpenWorkout(val id: Long) : LaunchRequest {
+        override fun encode() = "workout:$id"
     }
 }

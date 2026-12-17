@@ -62,6 +62,8 @@ class WorkoutRepository(
             LaunchRequest.OpenRunning -> null
             LaunchRequest.QuickStart -> startEmpty()
             is LaunchRequest.StartRoutine -> if (routineDao.get(request.id) != null) startFromRoutine(request.id) else null
+            // Not a running workout; the app shows the finished one itself.
+            is LaunchRequest.OpenWorkout -> null
         }
     }
 

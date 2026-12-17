@@ -8,6 +8,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -106,10 +107,16 @@ fun WidgetTheme(look: WidgetLook, content: @Composable () -> Unit) {
 
 /**
  * The outside of every widget: the launcher's corner radius (24 dp before Android 12), the surface at
- * the chosen opacity, 16 dp padding, and a tap that does [onClick].
+ * the chosen opacity, 16 dp padding (less for a one row widget), and a tap that does [onClick].
  */
 @Composable
-fun WidgetFrame(options: CommonOptions, onClick: Action?, content: @Composable ColumnScope.() -> Unit) {
+fun WidgetFrame(
+    options: CommonOptions,
+    onClick: Action?,
+    horizontalPad: Dp = WidgetPad,
+    verticalPad: Dp = WidgetPad,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val look = LocalWidgetLook.current
     val alpha = options.background.alpha
     val fill = ColorProvider(day = look.light.surface.copy(alpha = alpha), night = look.dark.surface.copy(alpha = alpha))
@@ -119,7 +126,7 @@ fun WidgetFrame(options: CommonOptions, onClick: Action?, content: @Composable C
         GlanceModifier.background(ImageProvider(R.drawable.widget_background), colorFilter = ColorFilter.tint(fill))
     }
     val tap = onClick?.let { GlanceModifier.clickable(it) } ?: GlanceModifier
-    Column(GlanceModifier.fillMaxSize().appWidgetBackground().then(ground).then(tap).padding(WidgetPad), content = content)
+    Column(GlanceModifier.fillMaxSize().appWidgetBackground().then(ground).then(tap).padding(horizontal = horizontalPad, vertical = verticalPad), content = content)
 }
 
 /** A rounded accent button with its label in sentence case (Glance's Button upper-cases it). */
