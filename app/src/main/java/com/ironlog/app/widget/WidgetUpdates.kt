@@ -18,14 +18,18 @@ suspend fun updateAllWidgets(context: Context) {
 
 /**
  * Redraws placed widgets whenever what they show changes: a workout starts, finishes or is
- * discarded, routines, the weekly goal or measurements change, or the theme or accent does. The
- * provider's hourly update and opening the app cover the day turning over.
+ * discarded, a finished workout is edited or deleted, routines, the weekly goal or measurements
+ * change, or the theme, accent or weight unit does. The provider's hourly update and opening the
+ * app cover the day turning over.
  */
 fun startWidgetUpdates(context: Context, c: AppContainer) {
-    val look = c.settings.settings.map { Triple(it.themeMode, it.accent, it.dynamicColor) }
+    // The look, and the unit the numbers are shown in.
+    val look = c.settings.settings.map { listOf(it.themeMode, it.accent, it.dynamicColor, it.unit) }
     c.appScope.launch {
-        combine(widgetSnapshots(c), look, c.body.observeTypes(), c.body.observeMeasurements()) { snapshot, theme, types, values ->
-            listOf(snapshot, theme, types, values)
+        // Finished workouts feed Last workout and Muscles; the running one changes them only when it ends.
+        combine(widgetSnapshots(c), look, c.body.observeTypes(), c.body.observeMeasurements(), c.workouts.observeFinished()) {
+                snapshot, theme, types, values, finished ->
+            listOf(snapshot, theme, types, values, finished)
         }
             .distinctUntilChanged()
             .collect { updateAllWidgets(context) }
