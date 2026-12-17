@@ -4,12 +4,25 @@ import com.ironlog.app.data.coach.HttpResponse
 import com.ironlog.app.data.coach.HttpTransport
 import com.ironlog.app.data.coach.MemoryKeyStore
 import com.ironlog.app.data.coach.geminiAnswer
+import com.ironlog.app.health.FakeHealthGateway
+import com.ironlog.app.health.HealthStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import java.io.File
+import java.util.UUID
 
-/** The app for the screenshot tour: the key lives in memory and Gemini is a canned answer, never the internet. */
+/**
+ * The app for the screenshot tour and screen tests: the key lives in memory, Gemini is a canned
+ * answer and Health Connect is [healthFake], never the internet or the phone's health data.
+ */
 class TourApp : IronlogApp() {
+    val healthFake = FakeHealthGateway()
+
     override fun createContainer(): AppContainer = AppContainer(
         this,
         apiKeys = MemoryKeyStore(),
+        healthGateway = healthFake,
+        // A file of its own per app, so one test's switch does not carry into the next.
+        healthStore = HealthStore(PreferenceDataStoreFactory.create { File(cacheDir, "health-${UUID.randomUUID()}.preferences_pb") }),
         transport = HttpTransport { request ->
             if (request.url.contains(":generateContent")) {
                 HttpResponse(200, geminiAnswer(TourAnswer, prompt = 3_400, candidates = 260))

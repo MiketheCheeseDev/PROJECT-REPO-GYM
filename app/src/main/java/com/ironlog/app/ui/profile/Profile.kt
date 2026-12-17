@@ -99,6 +99,7 @@ import com.ironlog.app.timer.RestTimer
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
 import com.ironlog.app.ui.coach.CoachSettingsSection
+import com.ironlog.app.ui.health.HealthSettingsSection
 import com.ironlog.app.ui.components.BarChart
 import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.NumberInputDialog
@@ -497,6 +498,8 @@ fun SettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.clickable { csvLauncher.launch("ironlog-workouts-${LocalDate.now()}.csv") },
             )
 
+            HealthSettingsSection(inset, snackbar)
+
             CoachSettingsSection(inset)
 
             SectionHeader("About", inset)
@@ -600,8 +603,9 @@ private fun PlatesDialog(unit: WeightUnit, current: List<Double>, onSave: (List<
 /** Eight swatches fit on one line of a 360 dp wide phone. */
 private val SwatchSize = 36.dp
 
+/** A settings row with a switch; the whole row toggles it. Also used by sections in their own files. */
 @Composable
-private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = { Text(subtitle) },

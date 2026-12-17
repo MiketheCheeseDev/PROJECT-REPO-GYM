@@ -17,6 +17,10 @@ import com.ironlog.app.data.repo.GoalRepository
 import com.ironlog.app.data.repo.RoutineRepository
 import com.ironlog.app.data.repo.WorkoutRepository
 import com.ironlog.app.data.settings.SettingsRepository
+import com.ironlog.app.health.HealthConnectGateway
+import com.ironlog.app.health.HealthGateway
+import com.ironlog.app.health.HealthStore
+import com.ironlog.app.health.HealthSync
 import com.ironlog.app.timer.RestNotifications
 import com.ironlog.app.timer.RestTimer
 import com.ironlog.app.widget.startWidgetUpdates
@@ -26,14 +30,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * Everything the screens need, created once per app process. The key store and the network
- * transport can be swapped, so tests never touch the Keystore or the internet.
+ * Everything the screens need, created once per app process. The key store, the network transport
+ * and Health Connect can be swapped, so tests never touch the Keystore, the internet or the phone's
+ * health data.
  */
 class AppContainer(
     context: Context,
     val database: IronlogDatabase = IronlogDatabase.create(context),
     apiKeys: ApiKeyStore = EncryptedApiKeyStore.create(context),
     transport: HttpTransport = UrlConnectionTransport(),
+    healthGateway: HealthGateway = HealthConnectGateway(context),
+    healthStore: HealthStore = HealthStore.create(context),
 ) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val exercises = ExerciseRepository(database)
@@ -45,6 +52,7 @@ class AppContainer(
     val backup = BackupManager(database, body.photos, context.cacheDir)
     val restTimer = RestTimer(context, appScope)
     val coach = CoachRepository(database, GeminiClient(transport), apiKeys, settings)
+    val health = HealthSync(healthGateway, healthStore, database, settings, goals)
 }
 
 open class IronlogApp : Application() {
@@ -58,6 +66,7 @@ open class IronlogApp : Application() {
         container = createContainer()
         RestNotifications.createChannels(this)
         startWidgetUpdates(this, container)
+        container.health.start(container.appScope)
         container.appScope.launch {
             container.exercises.ensureSeeded()
             container.exercises.applySeedUpdates(container.settings)

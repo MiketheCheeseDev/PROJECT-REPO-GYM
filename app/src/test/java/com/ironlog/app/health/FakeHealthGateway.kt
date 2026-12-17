@@ -1,5 +1,8 @@
 package com.ironlog.app.health
 
+import android.content.Context
+import android.content.Intent
+import androidx.activity.result.contract.ActivityResultContract
 import java.time.Instant
 
 /** Health Connect in memory, for tests and the screenshot tour. */
@@ -21,6 +24,13 @@ class FakeHealthGateway(
     }
 
     override fun status() = status
+
+    /** Answers at once with [allowed], as if the owner tapped Allow; no screen opens. */
+    override fun permissionContract() = object : ActivityResultContract<Unit, Set<HealthAccess>>() {
+        override fun createIntent(context: Context, input: Unit) = Intent()
+        override fun parseResult(resultCode: Int, intent: Intent?) = allowed
+        override fun getSynchronousResult(context: Context, input: Unit) = SynchronousResult(allowed)
+    }
 
     override suspend fun granted(): Set<HealthAccess> {
         check("granted")

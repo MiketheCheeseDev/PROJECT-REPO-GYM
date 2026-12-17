@@ -20,6 +20,7 @@ import com.ironlog.app.ui.theme.isDark
 import com.ironlog.app.widget.LAUNCH_EXTRA
 import com.ironlog.app.widget.LaunchRequest
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** What a widget tap asked for, until the nav host has handled it. */
@@ -69,6 +70,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         AppVisibility.startedActivities++
+        val c = (application as IronlogApp).container
+        c.appScope.launch { c.health.syncIfDue() }
     }
 
     override fun onStop() {

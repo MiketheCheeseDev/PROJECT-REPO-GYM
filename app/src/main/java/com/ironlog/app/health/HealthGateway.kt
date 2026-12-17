@@ -1,5 +1,6 @@
 package com.ironlog.app.health
 
+import androidx.activity.result.contract.ActivityResultContract
 import java.time.Instant
 
 /** Whether Health Connect can be used on this phone. */
@@ -32,6 +33,10 @@ data class Reading(val time: Instant, val value: Double, val fromThisApp: Boolea
 interface HealthGateway {
     fun status(): HealthStatus
     suspend fun granted(): Set<HealthAccess>
+
+    /** Asks the owner for every [HealthAccess] on Health Connect's own screen; gives back what is allowed. */
+    fun permissionContract(): ActivityResultContract<Unit, Set<HealthAccess>>
+
     suspend fun writeSessions(sessions: List<SessionOut>)
     suspend fun writeWeights(weights: List<WeightOut>)
     suspend fun deleteSessions(clientIds: List<String>)
