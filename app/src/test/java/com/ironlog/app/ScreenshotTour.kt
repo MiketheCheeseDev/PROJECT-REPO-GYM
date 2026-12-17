@@ -44,8 +44,11 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import android.appwidget.AppWidgetManager
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowDialog
 
 /**
@@ -236,6 +239,10 @@ class ScreenshotTour {
 
     @Test fun tour() {
         seed()
+        // The owner's phone: a Xiaomi launcher that can pin widgets, for the widget settings shot.
+        ShadowBuild.setManufacturer("Xiaomi")
+        ShadowBuild.setBrand("Xiaomi")
+        shadowOf(AppWidgetManager.getInstance(ApplicationProvider.getApplicationContext())).setRequestPinAppWidgetSupported(true)
 
         waitForText("Push day")
         shot("01-workout-home")
@@ -380,6 +387,8 @@ class ScreenshotTour {
         rule.onNode(vScroll()).performScrollToNode(hasText("Health Connect keeps this data", substring = true))
         rule.mainClock.advanceTimeBy(6_000)
         shot("09f-settings-health")
+        rule.onNode(vScroll()).performScrollToNode(hasText("Open app settings"))
+        shot("09g-settings-widgets")
         rule.onNode(vScroll()).performScrollToNode(hasText("except what you send to the coach", substring = true))
         shot("09d-settings-coach")
         rule.onNodeWithContentDescription("Back").performClick()

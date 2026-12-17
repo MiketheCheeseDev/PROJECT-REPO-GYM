@@ -100,6 +100,7 @@ import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
 import com.ironlog.app.ui.coach.CoachSettingsSection
 import com.ironlog.app.ui.health.HealthSettingsSection
+import com.ironlog.app.ui.widgets.WidgetSettings
 import com.ironlog.app.ui.components.BarChart
 import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.NumberInputDialog
@@ -499,6 +500,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             )
 
             HealthSettingsSection(inset, snackbar)
+
+            WidgetSettings(inset)
 
             CoachSettingsSection(inset)
 
