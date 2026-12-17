@@ -16,6 +16,7 @@ data class DraftExercise(
     val notes: String = "",
     val restSeconds: Int? = null,
     val sets: List<DraftSet> = emptyList(),
+    val supersetId: Int? = null,
 )
 
 data class DraftSet(

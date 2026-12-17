@@ -165,6 +165,47 @@ class WorkoutFlowTest {
         assertEquals(1, saved.exercises.single().sets.size)
     }
 
+    private suspend fun named(name: String) = exercises.observeAll().first().first { it.name == name }
+
+    private fun ex(key: Long, e: com.ironlog.app.data.db.ExerciseEntity, superset: Int?) =
+        DraftExercise(key = key, exercise = e, supersetId = superset, sets = listOf(DraftSet(key * 10, weightKg = 20.0, reps = 10)))
+
+    @Test fun supersetsCarryFromRoutineToWorkoutAndBack() = runBlocking {
+        val routineId = routines.save(
+            RoutineDraft(
+                name = "Arms",
+                exercises = listOf(
+                    ex(1, named("Bicep Curl (Dumbbell)"), 1),
+                    ex(2, named("Triceps Pushdown (Cable)"), 1),
+                    ex(3, bench(), null),
+                ),
+            )
+        )
+        assertEquals(listOf(1, 1, null), routines.loadDraft(routineId)!!.exercises.map { it.supersetId })
+
+        val workoutId = workouts.startFromRoutine(routineId)
+        val full = workouts.getFull(workoutId)!!
+        assertEquals(listOf(1, 1, null), full.orderedExercises.map { it.workoutExercise.supersetId })
+
+        full.orderedExercises.forEach { e -> e.orderedSets.forEach { workouts.setDone(it.id, true) } }
+        workouts.finish(workoutId)
+        val fromWorkout = routines.createFromWorkout(workoutId, "Arms again")!!
+        assertEquals(listOf(1, 1, null), routines.loadDraft(fromWorkout)!!.exercises.map { it.supersetId })
+
+        val copy = routines.duplicate(routineId)!!
+        assertEquals(listOf(1, 1, null), routines.loadDraft(copy)!!.exercises.map { it.supersetId })
+    }
+
+    @Test fun savingADraftNormalizesGroups() = runBlocking {
+        val routineId = routines.save(
+            RoutineDraft(
+                name = "Odd",
+                exercises = listOf(ex(1, bench(), 5), ex(2, named("Bicep Curl (Dumbbell)"), null), ex(3, named("Triceps Pushdown (Cable)"), 5)),
+            )
+        )
+        assertEquals(listOf(null, null, null), routines.loadDraft(routineId)!!.exercises.map { it.supersetId })
+    }
+
     @Test fun moveExerciseReorders() = runBlocking {
         val id = workouts.startEmpty()
         val all = exercises.observeAll().first()

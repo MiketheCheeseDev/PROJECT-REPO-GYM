@@ -60,6 +60,8 @@ data class RoutineExerciseEntity(
     val position: Int,
     val notes: String = "",
     val restSeconds: Int? = null,
+    /** Exercises next to each other with the same id form a superset; null = not in one. */
+    val supersetId: Int? = null,
 )
 
 @Serializable
@@ -108,6 +110,8 @@ data class WorkoutExerciseEntity(
     val position: Int,
     val notes: String = "",
     val restSeconds: Int? = null,
+    /** Exercises next to each other with the same id form a superset; null = not in one. */
+    val supersetId: Int? = null,
 )
 
 @Serializable

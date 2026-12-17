@@ -8,6 +8,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ironlog.app.data.backup.BackupManager
 import com.ironlog.app.data.backup.workoutsCsv
+import com.ironlog.app.data.model.DraftSet
+import com.ironlog.app.data.model.DraftExercise
+import com.ironlog.app.data.model.RoutineDraft
+import com.ironlog.app.data.repo.RoutineRepository
 import com.ironlog.app.data.db.ExerciseEntity
 import com.ironlog.app.data.db.IronlogDatabase
 import com.ironlog.app.data.db.WorkoutEntity
@@ -133,6 +137,30 @@ class BodyAndBackupTest {
         backup.import(ByteArrayInputStream(v1.toString().toByteArray()))
         val bench = ExerciseRepository(db).observeAll().first().first { it.name == "Bench Press (Barbell)" }
         assertEquals(listOf(MuscleGroup.TRICEPS, MuscleGroup.FRONT_DELTS), bench.secondaryMuscles)
+    }
+
+    /** Backups from before 0.6.0 have no superset ids. They restore with every exercise on its own. */
+    @Test fun backupWithoutSupersetsStillRestores() = runBlocking {
+        val bench = ExerciseRepository(db).observeAll().first().first { it.name == "Bench Press (Barbell)" }
+        val curl = ExerciseRepository(db).observeAll().first().first { it.name == "Bicep Curl (Dumbbell)" }
+        RoutineRepository(db).save(
+            RoutineDraft(
+                name = "Pair",
+                exercises = listOf(
+                    DraftExercise(1, bench, supersetId = 1, sets = listOf(DraftSet(10, reps = 5))),
+                    DraftExercise(2, curl, supersetId = 1, sets = listOf(DraftSet(20, reps = 10))),
+                ),
+            )
+        )
+        val current = Json.parseToJsonElement(backup.encode(backup.createBackup())).jsonObject
+        val old = JsonObject(
+            current + mapOf(
+                "routineExercises" to JsonArray(current["routineExercises"]!!.jsonArray.map { JsonObject(it.jsonObject - "supersetId") }),
+            )
+        )
+        backup.import(ByteArrayInputStream(old.toString().toByteArray()))
+        val restored = RoutineRepository(db).observeAll().first().single { it.routine.name == "Pair" }
+        assertEquals(listOf<Int?>(null, null), restored.orderedExercises.map { it.routineExercise.supersetId })
     }
 
     /** Backups from 0.1.0 and 0.2.0 use the old muscle names. They restore with the new ones. */

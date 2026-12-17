@@ -27,7 +27,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     // Version 2 adds measurements, progress photos and secondary muscles. Version 3 splits back,
     // shoulders and core into finer muscles and adds goals. Version 4 adds the coach's conversation.
     // Every schema is exported to app/schemas; a new version needs a migration (see MigrationTest), never a wipe.
-    version = 4,
+    version = 5,
     exportSchema = true,
     autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
@@ -77,13 +77,21 @@ abstract class IronlogDatabase : RoomDatabase() {
             }
         }
 
+        /** 0.6.0: superset groups on routine and workout exercises. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `routine_exercise` ADD COLUMN `supersetId` INTEGER")
+                db.execSQL("ALTER TABLE `workout_exercise` ADD COLUMN `supersetId` INTEGER")
+            }
+        }
+
         private const val CREATE_COACH_MESSAGE =
             "CREATE TABLE IF NOT EXISTS `coach_message` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `role` TEXT NOT NULL, " +
                 "`text` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `inputTokens` INTEGER, `outputTokens` INTEGER)"
 
         fun create(context: Context, name: String = NAME): IronlogDatabase =
             Room.databaseBuilder(context, IronlogDatabase::class.java, name)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
 
         fun inMemory(context: Context): IronlogDatabase =

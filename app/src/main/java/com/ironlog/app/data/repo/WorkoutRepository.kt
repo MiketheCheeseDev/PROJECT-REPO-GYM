@@ -67,6 +67,7 @@ class WorkoutRepository(
                     position = index,
                     notes = re.routineExercise.notes,
                     restSeconds = re.routineExercise.restSeconds,
+                    supersetId = re.routineExercise.supersetId,
                 )
             )
             val planned = re.sets.sortedBy { it.position }

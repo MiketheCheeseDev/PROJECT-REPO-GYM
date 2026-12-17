@@ -9,6 +9,7 @@ import com.ironlog.app.data.db.RoutineWithExercises
 import com.ironlog.app.data.model.DraftExercise
 import com.ironlog.app.data.model.DraftSet
 import com.ironlog.app.data.model.RoutineDraft
+import com.ironlog.app.domain.normalizeSupersets
 import kotlinx.coroutines.flow.Flow
 
 class RoutineRepository(private val db: IronlogDatabase) {
@@ -32,6 +33,7 @@ class RoutineRepository(private val db: IronlogDatabase) {
                     exercise = re.exercise,
                     notes = re.routineExercise.notes,
                     restSeconds = re.routineExercise.restSeconds,
+                    supersetId = re.routineExercise.supersetId,
                     sets = re.sets.sortedBy { it.position }.map {
                         DraftSet(key++, it.type, it.weightKg, it.reps, it.durationSec)
                     },
@@ -52,6 +54,7 @@ class RoutineRepository(private val db: IronlogDatabase) {
             dao.clearExercises(draft.id)
             draft.id
         }
+        val supersets = normalizeSupersets(draft.exercises.map { it.supersetId })
         draft.exercises.forEachIndexed { index, ex ->
             val reId = dao.insertExercise(
                 RoutineExerciseEntity(
@@ -60,6 +63,7 @@ class RoutineRepository(private val db: IronlogDatabase) {
                     position = index,
                     notes = ex.notes,
                     restSeconds = ex.restSeconds,
+                    supersetId = supersets[index],
                 )
             )
             dao.insertSets(
@@ -97,6 +101,7 @@ class RoutineRepository(private val db: IronlogDatabase) {
                     exercise = we.exercise,
                     notes = we.workoutExercise.notes,
                     restSeconds = we.workoutExercise.restSeconds,
+                    supersetId = we.workoutExercise.supersetId,
                     sets = we.orderedSets.filter { it.done }.map {
                         DraftSet(key++, it.type, it.weightKg, it.reps, it.durationSec)
                     },

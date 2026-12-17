@@ -112,6 +112,23 @@ class MigrationTest {
         }
     }
 
+    /** Version 5 adds the superset columns; existing exercises stay outside supersets. */
+    @Test fun version4DataSurvivesAndSupersetColumnsExist() {
+        helper.createDatabase(dbName, 4).apply {
+            execSQL("INSERT INTO routine (id, name, notes, position, createdAt) VALUES (1, 'Push', '', 0, 1)")
+            execSQL("INSERT INTO routine_exercise (id, routineId, exerciseId, position, notes, restSeconds) VALUES (1, 1, 1, 0, '', NULL)")
+            execSQL("INSERT INTO workout (id, name, notes, startedAt, endedAt, routineId) VALUES (1, 'Push', '', 1000, 2000, 1)")
+            execSQL("INSERT INTO workout_exercise (id, workoutId, exerciseId, position, notes, restSeconds) VALUES (1, 1, 1, 0, '', NULL)")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(dbName, 5, true, IronlogDatabase.MIGRATION_4_5).apply {
+            query("SELECT supersetId FROM routine_exercise").use { assertEquals(true, it.moveToFirst()); assertEquals(true, it.isNull(0)) }
+            query("SELECT supersetId FROM workout_exercise").use { assertEquals(true, it.moveToFirst()); assertEquals(true, it.isNull(0)) }
+            close()
+        }
+    }
+
     /** Seed version 3 gives built-in exercises their finer muscles and leaves custom ones alone. */
     @Test fun seedVersion3RetagsBuiltInsOnly() {
         val context = ApplicationProvider.getApplicationContext<Context>()
