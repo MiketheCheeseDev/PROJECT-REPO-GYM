@@ -37,6 +37,8 @@ class WorkoutRepository(
     /** Start times of finished workouts, for the week header. */
     fun observeFinishedStarts(): Flow<List<Long>> = dao.observeFinishedStarts()
 
+    fun observeLastRoutineId(): Flow<Long?> = dao.observeLastRoutineId()
+
     suspend fun getActive(): WorkoutEntity? = dao.getActive()
 
     suspend fun getFull(id: Long): WorkoutWithExercises? = dao.getFull(id)

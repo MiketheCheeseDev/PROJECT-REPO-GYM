@@ -164,6 +164,10 @@ interface WorkoutDao {
     @Query("SELECT startedAt FROM workout WHERE endedAt IS NOT NULL")
     fun observeFinishedStarts(): Flow<List<Long>>
 
+    /** The routine the latest finished workout came from (workouts without a routine are skipped). */
+    @Query("SELECT routineId FROM workout WHERE endedAt IS NOT NULL AND routineId IS NOT NULL ORDER BY startedAt DESC LIMIT 1")
+    fun observeLastRoutineId(): Flow<Long?>
+
     @Transaction
     @Query("SELECT * FROM workout ORDER BY startedAt ASC")
     suspend fun getAllFull(): List<WorkoutWithExercises>

@@ -17,6 +17,7 @@ import com.ironlog.app.domain.weeklyStreak
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -47,6 +48,10 @@ class GoalRepository(
     }
 
     /** Active goals first, oldest first, then reached ones, newest first. */
+    /** The weekly workout goal's target, when one is set. */
+    fun observeWeeklyTarget(): Flow<Int?> =
+        dao.observeAll().map { goals -> goals.firstOrNull { it.kind == GoalKind.WEEKLY_WORKOUTS }?.target?.toInt() }
+
     fun observeProgress(): Flow<List<GoalProgress>> = combine(dao.observeAll(), data()) { goals, d ->
         val today = LocalDate.ofInstant(Instant.ofEpochMilli(clock()), zone)
         val all = goals.map { progressOf(it, d, today) }
