@@ -36,6 +36,11 @@ one below (any number in a row). Grouped exercises carry a "Superset A" label an
 the rest timer starts only after a set of the last exercise in the group. Groups carry over from
 routines to workouts and back, and show in history and the CSV export.
 
+Home screen widget: long-press the home screen, open Widgets and drag "This week" from Ironlog. It
+shows this week's workouts (or "2 of 4" with a weekly goal), a dot for each day you trained, and one
+button: Start the routine that comes after your last one, Open the workout that is running, or Quick
+start. It follows the app's theme and accent and updates when a workout starts or ends.
+
 The designs and the decisions behind them are in
 [docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md),
 [docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md),
@@ -129,7 +134,7 @@ workout flow against a real Room database (Robolectric). A screenshot tour taps 
 PNGs to `app/build/screenshots`:
 
 ```bash
-./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTour*'
+./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTour*' --tests '*WidgetPictureTest*'
 ```
 
 ## Customizing

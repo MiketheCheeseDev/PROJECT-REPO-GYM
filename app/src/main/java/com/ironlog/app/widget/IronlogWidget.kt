@@ -54,6 +54,7 @@ import com.ironlog.app.ui.theme.ironlogColorScheme
 import java.time.format.TextStyle as DayNameStyle
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.first
 import androidx.glance.material3.ColorProviders as MaterialColorProviders
 
 private val Pad = 12.dp
@@ -75,15 +76,12 @@ class IronlogWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val c = (context.applicationContext as IronlogApp).container
+        // Read once before drawing, so the first frame already has the data.
+        val firstSnapshot = widgetSnapshots(c).first()
+        val firstSettings = c.settings.settings.first()
         provideContent {
-            val snapshot by remember { widgetSnapshots(c) }.collectAsState(initial = null)
-            val settings by c.settings.settings.collectAsState(initial = null)
-            val s = snapshot
-            val st = settings
-            if (s == null || st == null) {
-                Box(GlanceModifier.fillMaxSize().appWidgetBackground()) {}
-                return@provideContent
-            }
+            val s by remember { widgetSnapshots(c) }.collectAsState(initial = firstSnapshot)
+            val st by c.settings.settings.collectAsState(initial = firstSettings)
             GlanceTheme(colors = widgetColors(st) ?: GlanceTheme.colors) {
                 WidgetContent(
                     snapshot = s,
