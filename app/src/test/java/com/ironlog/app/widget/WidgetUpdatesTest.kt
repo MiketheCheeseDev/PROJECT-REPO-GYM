@@ -2,6 +2,11 @@ package com.ironlog.app.widget
 
 import android.content.Context
 import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.ironlog.app.IronlogApp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ironlog.app.MainActivity
 import org.junit.After
@@ -32,5 +37,24 @@ class WidgetUpdatesTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals(WidgetKind.entries.toSet(), redrawn)
         }
+    }
+
+    @Test fun loggingAMeasurementRedraws() {
+        val c = ApplicationProvider.getApplicationContext<IronlogApp>().container
+        val redrawn = mutableSetOf<WidgetKind>()
+        widgetRedraw = { _: Context, kind: WidgetKind -> redrawn += kind }
+        runBlocking { c.body.addTypes(listOf("Body weight" to "kg")) }
+        val type = runBlocking { c.body.observeTypes().first() }.first().id
+        settle()
+        redrawn.clear()
+        runBlocking { c.body.log(mapOf(type to 80.0), takenAt = 1_000L) }
+        settle()
+        assertTrue("redrawn: $redrawn", WidgetKind.MEASUREMENT in redrawn)
+    }
+
+    /** Lets Room's queries and the collectors on the main thread run. */
+    private fun settle() = repeat(40) {
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(25)
     }
 }

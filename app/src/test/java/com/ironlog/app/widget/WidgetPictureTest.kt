@@ -22,6 +22,7 @@ import com.ironlog.app.data.model.GoalKind
 import com.ironlog.app.data.model.MuscleGroup
 import com.ironlog.app.data.model.RoutineDraft
 import com.ironlog.app.data.model.ThemeMode
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -116,6 +117,28 @@ class WidgetPictureTest {
         benchWorkout(today, 7, 56, 85.0, listOf(8, 8, 7, 6))
         picture("46-last-workout", DpSize(320.dp, 160.dp), widget = LastWorkoutWidget())
         picture("47-last-workout-small", DpSize(150.dp, 150.dp), widget = LastWorkoutWidget())
+
+        // A leg and back day two days ago, so the figure shows more than the bench press.
+        val exerciseDao = c.database.exerciseDao()
+        val more = listOf(MuscleGroup.TRICEPS to 3, MuscleGroup.FRONT_DELTS to 3, MuscleGroup.QUADS to 5, MuscleGroup.LATS to 2, MuscleGroup.HAMSTRINGS to 3)
+        val legStart = today.minusDays(2).atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        val legId = dao.insertWorkout(WorkoutEntity(name = "Leg day", startedAt = legStart, endedAt = legStart + HOUR))
+        more.forEachIndexed { i, (muscle, sets) ->
+            val exId = exerciseDao.insert(ExerciseEntity(name = muscle.label, muscle = muscle, equipment = Equipment.entries.first()))
+            val weId = dao.insertExercise(WorkoutExerciseEntity(workoutId = legId, exerciseId = exId, position = i))
+            dao.insertSets((0 until sets).map { WorkoutSetEntity(workoutExerciseId = weId, position = it, weightKg = 60.0, reps = 10, done = true) })
+        }
+        picture("48-muscles", DpSize(150.dp, 150.dp), widget = MusclesWidget())
+        picture("48b-muscles-wide", DpSize(320.dp, 160.dp), widget = MusclesWidget())
+
+        c.body.addTypes(listOf("Body weight" to "kg"))
+        val weight = c.body.observeTypes().first().first { it.name == "Body weight" }.id
+        listOf(25L to 81.0, 20L to 80.6, 15L to 80.3, 10L to 80.4, 5L to 79.9, 0L to 79.5).forEach { (daysAgo, kg) ->
+            c.body.log(mapOf(weight to kg), takenAt = today.minusDays(daysAgo).atTime(7, 0).atZone(zone).toInstant().toEpochMilli())
+        }
+        picture("49-measurement", DpSize(150.dp, 150.dp), widget = MeasurementWidget())
+        picture("49b-measurement-small", DpSize(180.dp, 60.dp), widget = MeasurementWidget())
+        picture("49c-measurement-wide", DpSize(320.dp, 160.dp), widget = MeasurementWidget())
     }
 
     private companion object {

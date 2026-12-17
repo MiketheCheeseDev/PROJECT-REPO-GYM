@@ -18,13 +18,15 @@ suspend fun updateAllWidgets(context: Context) {
 
 /**
  * Redraws placed widgets whenever what they show changes: a workout starts, finishes or is
- * discarded, routines or the weekly goal change, or the theme or accent does. The provider's hourly
- * update and opening the app cover the day turning over.
+ * discarded, routines, the weekly goal or measurements change, or the theme or accent does. The
+ * provider's hourly update and opening the app cover the day turning over.
  */
 fun startWidgetUpdates(context: Context, c: AppContainer) {
     val look = c.settings.settings.map { Triple(it.themeMode, it.accent, it.dynamicColor) }
     c.appScope.launch {
-        combine(widgetSnapshots(c), look) { snapshot, theme -> snapshot to theme }
+        combine(widgetSnapshots(c), look, c.body.observeTypes(), c.body.observeMeasurements()) { snapshot, theme, types, values ->
+            listOf(snapshot, theme, types, values)
+        }
             .distinctUntilChanged()
             .collect { updateAllWidgets(context) }
     }

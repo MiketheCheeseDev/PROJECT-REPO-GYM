@@ -15,6 +15,8 @@ sealed interface LaunchRequest {
             value == "quick" -> QuickStart
             value.startsWith("start:") -> value.removePrefix("start:").toLongOrNull()?.let { StartRoutine(it) }
             value.startsWith("workout:") -> value.removePrefix("workout:").toLongOrNull()?.let { OpenWorkout(it) }
+            value == "stats" -> OpenStatistics
+            value.startsWith("measure:") -> value.removePrefix("measure:").toLongOrNull()?.let { OpenMeasurement(it) }
             else -> null
         }
     }
@@ -37,5 +39,15 @@ sealed interface LaunchRequest {
     /** Show a finished workout. */
     data class OpenWorkout(val id: Long) : LaunchRequest {
         override fun encode() = "workout:$id"
+    }
+
+    /** Show the statistics screen. */
+    data object OpenStatistics : LaunchRequest {
+        override fun encode() = "stats"
+    }
+
+    /** Show one measurement's values and chart. */
+    data class OpenMeasurement(val typeId: Long) : LaunchRequest {
+        override fun encode() = "measure:$typeId"
     }
 }

@@ -7,4 +7,8 @@
     <string name="start_widget_description">Starts your next routine with one tap</string>
     <string name="last_workout_widget_name">Last workout</string>
     <string name="last_workout_widget_description">Your last workout: time, sets, volume and records</string>
+    <string name="muscles_widget_name">Muscles</string>
+    <string name="muscles_widget_description">The muscles you trained in the last 7 or 30 days</string>
+    <string name="measurement_widget_name">Measurement</string>
+    <string name="measurement_widget_description">Body weight or another measurement, with its change</string>
 </resources>

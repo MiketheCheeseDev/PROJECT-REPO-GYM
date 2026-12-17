@@ -1,6 +1,7 @@
 package com.ironlog.app.widget
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -41,6 +42,9 @@ internal val WidgetPad = 16.dp
 internal val TitleSize = 14.sp
 internal val BodySize = 14.sp
 internal val LabelSize = 12.sp
+
+/** A measured value, the one big number of a widget. */
+internal val ValueSize = 22.sp
 private val PillPadH = 16.dp
 private val PillPadV = 6.dp
 
@@ -103,6 +107,15 @@ fun WidgetTheme(look: WidgetLook, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalWidgetLook provides look) {
         GlanceTheme(colors = MaterialColorProviders(light = look.light, dark = look.dark), content = content)
     }
+}
+
+/**
+ * The colours the widget is drawn in right now, for bitmaps (a figure, a line chart): unlike text,
+ * a bitmap cannot follow the day and night colours by itself.
+ */
+fun WidgetLook.now(context: Context): ColorScheme {
+    val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    return of(night)
 }
 
 /**

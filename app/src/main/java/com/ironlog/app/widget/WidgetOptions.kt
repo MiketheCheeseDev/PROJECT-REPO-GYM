@@ -99,24 +99,32 @@ enum class WidgetKind(val title: String) {
     WEEK("This week"),
     START("Start"),
     LAST_WORKOUT("Last workout"),
+    MUSCLES("Muscles"),
+    MEASUREMENT("Measurement"),
 }
 
 fun WidgetKind.defaults(): WidgetOptions = when (this) {
     WidgetKind.WEEK -> WeekOptions()
     WidgetKind.START -> StartOptions()
     WidgetKind.LAST_WORKOUT -> LastWorkoutOptions()
+    WidgetKind.MUSCLES -> MuscleOptions()
+    WidgetKind.MEASUREMENT -> MeasurementOptions()
 }
 
 fun WidgetKind.widget(): GlanceAppWidget = when (this) {
     WidgetKind.WEEK -> IronlogWidget()
     WidgetKind.START -> StartWidget()
     WidgetKind.LAST_WORKOUT -> LastWorkoutWidget()
+    WidgetKind.MUSCLES -> MusclesWidget()
+    WidgetKind.MEASUREMENT -> MeasurementWidget()
 }
 
 fun WidgetKind.receiver(): Class<out GlanceAppWidgetReceiver> = when (this) {
     WidgetKind.WEEK -> IronlogWidgetReceiver::class.java
     WidgetKind.START -> StartWidgetReceiver::class.java
     WidgetKind.LAST_WORKOUT -> LastWorkoutWidgetReceiver::class.java
+    WidgetKind.MUSCLES -> MusclesWidgetReceiver::class.java
+    WidgetKind.MEASUREMENT -> MeasurementWidgetReceiver::class.java
 }
 
 private val OptionsJson = Json { ignoreUnknownKeys = true }

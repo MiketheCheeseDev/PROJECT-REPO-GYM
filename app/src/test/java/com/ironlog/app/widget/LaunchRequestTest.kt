@@ -10,4 +10,11 @@ class LaunchRequestTest {
         assertEquals("workout:12", LaunchRequest.OpenWorkout(12).encode())
         assertNull(LaunchRequest.parse("workout:x"))
     }
+
+    @Test fun statisticsAndMeasurementRoundTrip() {
+        assertEquals(LaunchRequest.OpenStatistics, LaunchRequest.parse(LaunchRequest.OpenStatistics.encode()))
+        assertEquals(LaunchRequest.OpenMeasurement(3), LaunchRequest.parse("measure:3"))
+        assertEquals("measure:3", LaunchRequest.OpenMeasurement(3).encode())
+        assertNull(LaunchRequest.parse("measure:"))
+    }
 }

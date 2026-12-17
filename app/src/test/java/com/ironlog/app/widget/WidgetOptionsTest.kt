@@ -11,6 +11,8 @@ class WidgetOptionsTest {
         WidgetKind.WEEK -> WeekOptions(loud, bottom = WeekBottom.QUICK_START, streak = false)
         WidgetKind.START -> StartOptions(loud, routine = RoutineChoice.Fixed(3))
         WidgetKind.LAST_WORKOUT -> LastWorkoutOptions(loud)
+        WidgetKind.MUSCLES -> MuscleOptions(loud, days = 30, views = FigureViews.BACK)
+        WidgetKind.MEASUREMENT -> MeasurementOptions(loud, typeId = 4, days = 90)
     }
 
     @Test fun everyKindRoundTrips() {
