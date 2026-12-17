@@ -19,6 +19,7 @@ import com.ironlog.app.ui.theme.IronlogTheme
 import com.ironlog.app.ui.theme.isDark
 import com.ironlog.app.widget.LAUNCH_EXTRA
 import com.ironlog.app.widget.LaunchRequest
+import com.ironlog.app.widget.updateAllWidgets
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -72,6 +73,8 @@ class MainActivity : ComponentActivity() {
         AppVisibility.startedActivities++
         val c = (application as IronlogApp).container
         c.appScope.launch { c.health.syncIfDue() }
+        // Phones that stop apps in the background (HyperOS) can skip the hourly update: redraw now.
+        c.appScope.launch { updateAllWidgets(applicationContext) }
     }
 
     override fun onStop() {

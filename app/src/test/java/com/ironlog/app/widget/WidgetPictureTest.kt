@@ -43,11 +43,11 @@ class WidgetPictureTest {
     @Before fun checkEnabled() = assumeTrue(System.getProperty("ironlog.screenshots") == "true")
 
     @OptIn(ExperimentalGlanceApi::class)
-    private fun picture(name: String, size: DpSize): Unit = runBlocking {
+    private fun picture(name: String, size: DpSize, options: WidgetOptions? = null): Unit = runBlocking {
         val density = app.resources.displayMetrics.density
         val w = (size.width.value * density).toInt()
         val h = (size.height.value * density).toInt()
-        val views = IronlogWidget().compose(app, size = size)
+        val views = IronlogWidget().compose(app, size = size, state = options?.let(::optionsState))
         val view = views.apply(app, FrameLayout(app))
         view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, w, h)
@@ -72,13 +72,17 @@ class WidgetPictureTest {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        generateSequence(monday) { it.plusDays(2) }.takeWhile { it.isBefore(today) }.forEach { day ->
+        // Two earlier weeks that met the goal of 4, for the streak.
+        val earlier = (1L..2L).flatMap { week -> listOf(0L, 1L, 3L, 5L).map { monday.minusWeeks(week).plusDays(it) } }
+        (earlier + generateSequence(monday) { it.plusDays(2) }.takeWhile { it.isBefore(today) }).forEach { day ->
             val start = day.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
             c.database.workoutDao().insertWorkout(WorkoutEntity(name = "Push day", startedAt = start, endedAt = start + HOUR, routineId = push))
         }
 
         picture("40-widget-next", DpSize(320.dp, 160.dp))
+        picture("40b-week-soft", DpSize(320.dp, 160.dp), WeekOptions(CommonOptions(background = WidgetBackground.SOFT)))
         picture("41-widget-narrow", DpSize(220.dp, 110.dp))
+        picture("41b-week-low", DpSize(180.dp, 60.dp))
         val running = c.workouts.startEmpty()
         picture("42-widget-running", DpSize(320.dp, 160.dp))
         c.workouts.delete(running)

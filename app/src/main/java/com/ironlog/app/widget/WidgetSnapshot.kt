@@ -4,7 +4,9 @@ import com.ironlog.app.AppContainer
 import com.ironlog.app.data.db.RoutineEntity
 import com.ironlog.app.data.db.WorkoutEntity
 import com.ironlog.app.domain.ThisWeek
+import com.ironlog.app.domain.WorkoutPoint
 import com.ironlog.app.domain.thisWeek
+import com.ironlog.app.domain.weeklyCounts
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -20,6 +22,8 @@ data class WidgetSnapshot(
     /** Start time of the running workout, or null. */
     val runningSince: Long?,
     val next: NextRoutine?,
+    /** Weeks in a row that met the weekly goal; 0 without a goal. */
+    val streak: Int = 0,
 )
 
 data class NextRoutine(val id: Long, val name: String)
@@ -33,6 +37,23 @@ fun nextRoutineId(routineIds: List<Long>, lastUsed: Long?): Long? {
     val index = routineIds.indexOf(lastUsed)
     return if (index < 0) routineIds.first() else routineIds[(index + 1) % routineIds.size]
 }
+
+/** How far back a goal streak is counted. */
+private const val StreakWeeks = 260
+
+/**
+ * Weeks in a row, counting back from this week, whose workout count met [goal]. [weekCounts] runs
+ * oldest first with this week last; this week counts only once it met the goal, and does not break
+ * the streak before. No goal: 0.
+ */
+fun goalStreak(weekCounts: List<Int>, goal: Int?): Int {
+    if (goal == null || goal <= 0) return 0
+    val weeks = if (weekCounts.lastOrNull()?.let { it < goal } == true) weekCounts.dropLast(1) else weekCounts
+    return weeks.asReversed().takeWhile { it >= goal }.size
+}
+
+/** "3 weeks in a row". */
+fun streakText(weeks: Int): String = if (weeks == 1) "1 week in a row" else "$weeks weeks in a row"
 
 /** "3 of 4" with a weekly goal, else "3 workouts". */
 fun weekCountText(workouts: Int, goal: Int?): String = when {
@@ -56,6 +77,7 @@ fun widgetSnapshot(
         goal = goal,
         runningSince = running?.startedAt,
         next = routines.firstOrNull { it.id == nextId }?.let { NextRoutine(it.id, it.name) },
+        streak = if (goal == null) 0 else goalStreak(weeklyCounts(starts.map { WorkoutPoint(it, 0.0) }, StreakWeeks, today, zone).map { it.workouts }, goal),
     )
 }
 
