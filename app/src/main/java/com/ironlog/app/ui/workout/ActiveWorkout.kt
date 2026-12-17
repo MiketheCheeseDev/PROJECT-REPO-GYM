@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
@@ -42,6 +43,8 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Button
@@ -97,8 +100,8 @@ import com.ironlog.app.data.model.ExerciseType
 import com.ironlog.app.data.model.SetType
 import com.ironlog.app.data.model.WeightUnit
 import com.ironlog.app.data.settings.Settings
-import com.ironlog.app.domain.restsAfter
 import com.ironlog.app.domain.ProgressionTarget
+import com.ironlog.app.domain.canLinkWithNext
 import com.ironlog.app.domain.completedSetCount
 import com.ironlog.app.domain.formatClock
 import com.ironlog.app.domain.formatSeconds
@@ -111,6 +114,8 @@ import com.ironlog.app.domain.parseDecimal
 import com.ironlog.app.domain.parseInt
 import com.ironlog.app.domain.parseSeconds
 import com.ironlog.app.domain.progressionTarget
+import com.ironlog.app.domain.restsAfter
+import com.ironlog.app.domain.supersetLabels
 import com.ironlog.app.domain.unitToKg
 import com.ironlog.app.domain.workoutVolumeKg
 import com.ironlog.app.timer.RestState
@@ -122,9 +127,11 @@ import com.ironlog.app.ui.components.NoteField
 import com.ironlog.app.ui.components.RestTimePickerDialog
 import com.ironlog.app.ui.components.SetTypeBadge
 import com.ironlog.app.ui.components.StatItem
+import com.ironlog.app.ui.components.SupersetLabel
 import com.ironlog.app.ui.components.SyncedNumberField
 import com.ironlog.app.ui.components.TextInputDialog
 import com.ironlog.app.ui.components.setTypeColor
+import com.ironlog.app.ui.components.supersetBar
 import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
 import com.ironlog.app.ui.theme.Motion
@@ -473,9 +480,13 @@ fun ActiveWorkoutScreen(
                     NoteField(current.workout.notes, vm::setNotes, "Workout notes")
                 }
             }
-            items(current.orderedExercises, key = { it.workoutExercise.id }) { ex ->
+            val supersetIds = current.orderedExercises.map { it.workoutExercise.supersetId }
+            val supersetLabels = supersetLabels(supersetIds)
+            itemsIndexed(current.orderedExercises, key = { _, ex -> ex.workoutExercise.id }) { index, ex ->
                 ExerciseBlock(
                     ex = ex,
+                    superset = supersetLabels[index],
+                    canLinkWithNext = canLinkWithNext(supersetIds, index),
                     previous = previous[ex.exercise.id].orEmpty(),
                     target = targets[ex.exercise.id],
                     settings = settings,
@@ -597,6 +608,8 @@ private val ColCheck = 40.dp
 @Composable
 private fun ExerciseBlock(
     ex: WorkoutExerciseWithSets,
+    superset: String?,
+    canLinkWithNext: Boolean,
     previous: List<WorkoutSetEntity>,
     target: ProgressionTarget?,
     settings: Settings,
@@ -621,17 +634,19 @@ private fun ExerciseBlock(
         modifier = modifier.fillMaxWidth().padding(horizontal = Dimens.s),
     ) {
         // Added and removed sets grow and shrink the card instead of jumping.
-        Column(Modifier.animateContentSize(tween(Motion.SHORT)).padding(vertical = Dimens.s)) {
+        Column(Modifier.animateContentSize(tween(Motion.SHORT)).supersetBar(superset != null).padding(vertical = Dimens.s)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = Dimens.m),
             ) {
-                Text(
-                    ex.exercise.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f)) {
+                    superset?.let { SupersetLabel(it) }
+                    Text(
+                        ex.exercise.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Exercise options") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -665,6 +680,20 @@ private fun ExerciseBlock(
                             leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) },
                             onClick = { menu = false; vm.move(ex.workoutExercise.id, 1) },
                         )
+                        if (canLinkWithNext) {
+                            DropdownMenuItem(
+                                text = { Text("Superset with next") },
+                                leadingIcon = { Icon(Icons.Outlined.Link, null) },
+                                onClick = { menu = false; vm.linkWithNext(ex.workoutExercise.id) },
+                            )
+                        }
+                        if (superset != null) {
+                            DropdownMenuItem(
+                                text = { Text("Remove from superset") },
+                                leadingIcon = { Icon(Icons.Outlined.LinkOff, null) },
+                                onClick = { menu = false; vm.unlinkSuperset(ex.workoutExercise.id) },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Replace exercise") },
                             leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) },

@@ -105,6 +105,8 @@ class ScreenshotTour {
             name = name,
             exercises = items.mapIndexed { i, (n, sets) -> DraftExercise(i.toLong() * 100, ex(n), sets = sets) },
         )
+        fun RoutineDraft.superset(vararg indices: Int) =
+            copy(exercises = exercises.mapIndexed { i, e -> if (i in indices) e.copy(supersetId = 1) else e })
         fun sets(vararg s: Triple<SetType, Double?, Int>) = s.mapIndexed { i, (t, w, r) -> DraftSet(i.toLong(), t, w, r) }
         val n = SetType.NORMAL
         c.routines.save(
@@ -114,7 +116,7 @@ class ScreenshotTour {
                 "Overhead Press (Barbell)" to sets(Triple(n, 45.0, 8), Triple(n, 45.0, 8), Triple(n, 45.0, 8)),
                 "Triceps Rope Pushdown" to sets(Triple(n, 25.0, 12), Triple(n, 25.0, 12)),
                 "Lateral Raise (Dumbbell)" to sets(Triple(n, 10.0, 15), Triple(n, 10.0, 15)),
-            )
+            ).superset(2, 3)
         )
         c.routines.save(
             draft(
@@ -122,7 +124,7 @@ class ScreenshotTour {
                 "Deadlift (Barbell)" to sets(Triple(n, 140.0, 5), Triple(n, 140.0, 5)),
                 "Lat Pulldown (Cable)" to sets(Triple(n, 60.0, 10), Triple(n, 60.0, 10)),
                 "Hammer Curl" to sets(Triple(n, 14.0, 12)),
-            )
+            ).superset(1, 2)
         )
         c.routines.save(
             draft(
@@ -251,6 +253,12 @@ class ScreenshotTour {
         waitForText("Plate calculator")
         shot("02a-exercise-menu")
         rule.onNodeWithText("Move up").performClick() // closes the menu; the first exercise stays first
+
+        // The superset further down, then back to the top.
+        rule.onNode(vScroll()).performScrollToNode(hasText("Lateral Raise (Dumbbell)"))
+        waitForText("Superset A")
+        shot("02b-workout-superset")
+        rule.onNode(vScroll()).performScrollToNode(hasText("Bench Press (Barbell)"))
 
         // Today's target and why.
         rule.onAllNodesWithText("Target:", substring = true).onFirst().performClick()
@@ -449,6 +457,9 @@ class ScreenshotTour {
         rule.onNodeWithText("Pull day").performClick()
         waitForText("Edit routine")
         shot("10-routine-editor")
+        rule.onAllNodesWithContentDescription("Exercise options")[0].performClick()
+        waitForText("Superset with next") // menus are popups, which shot() does not capture
+        rule.onNodeWithText("Move up").performClick() // closes the menu; nothing changes
         rule.onNodeWithContentDescription("Close").performClick()
 
         runBlocking {

@@ -4,6 +4,8 @@ import com.ironlog.app.data.db.WorkoutWithExercises
 import com.ironlog.app.data.model.WeightUnit
 import com.ironlog.app.domain.formatDecimal
 import com.ironlog.app.domain.kgToUnit
+import com.ironlog.app.domain.normalizeSupersets
+import com.ironlog.app.domain.supersetLetter
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -16,13 +18,15 @@ private val csvDate = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
  */
 fun workoutsCsv(workouts: List<WorkoutWithExercises>, unit: WeightUnit, zone: ZoneId = ZoneId.systemDefault()): String {
     val out = StringBuilder()
-    out.append("date,workout,exercise,set,type,weight,unit,reps,duration_seconds,notes\n")
+    out.append("date,workout,exercise,set,type,weight,unit,reps,duration_seconds,notes,superset\n")
     workouts
         .filter { it.workout.endedAt != null }
         .sortedBy { it.workout.startedAt }
         .forEach { w ->
             val date = Instant.ofEpochMilli(w.workout.startedAt).atZone(zone).format(csvDate)
-            w.orderedExercises.forEach { e ->
+            val supersets = normalizeSupersets(w.orderedExercises.map { it.workoutExercise.supersetId })
+            w.orderedExercises.forEachIndexed { index, e ->
+                val superset = supersets[index]?.let { supersetLetter(it) }.orEmpty()
                 e.orderedSets.filter { it.done }.forEachIndexed { i, set ->
                     val row = listOf(
                         date,
@@ -35,6 +39,7 @@ fun workoutsCsv(workouts: List<WorkoutWithExercises>, unit: WeightUnit, zone: Zo
                         set.reps?.toString().orEmpty(),
                         set.durationSec?.toString().orEmpty(),
                         e.workoutExercise.notes,
+                        superset,
                     )
                     out.append(row.joinToString(",") { csvField(it) }).append('\n')
                 }

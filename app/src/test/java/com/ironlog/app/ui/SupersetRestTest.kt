@@ -1,6 +1,7 @@
 package com.ironlog.app.ui
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ironlog.app.AppContainer
@@ -10,7 +11,6 @@ import com.ironlog.app.data.coach.MemoryKeyStore
 import com.ironlog.app.data.db.IronlogDatabase
 import com.ironlog.app.data.settings.Settings
 import com.ironlog.app.ui.workout.ActiveWorkoutViewModel
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -67,7 +67,7 @@ class SupersetRestTest {
             e.orderedSets.forEach { c.workouts.updateSet(it.copy(weightKg = 20.0, reps = 10)) }
         }
 
-        val vm = ActiveWorkoutViewModel(c, id).also { vm = it }
+        val vm = ActiveWorkoutViewModel(c, id).also { this@SupersetRestTest.vm = it }
         idleUntil { vm.workout.value != null }
         val (a, b, squat) = vm.workout.value!!.orderedExercises
 

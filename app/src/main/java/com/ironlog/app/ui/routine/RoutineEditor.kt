@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Button
@@ -60,31 +63,35 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavBackStackEntry
-import com.ironlog.app.domain.linkWithNext as linkSupersets
-import com.ironlog.app.domain.normalizeSupersets
-import com.ironlog.app.domain.unlinkSuperset as removeFromSuperset
 import com.ironlog.app.AppContainer
 import com.ironlog.app.data.model.DraftExercise
 import com.ironlog.app.data.model.DraftSet
 import com.ironlog.app.data.model.ExerciseType
 import com.ironlog.app.data.model.RoutineDraft
 import com.ironlog.app.data.model.SetType
+import com.ironlog.app.domain.canLinkWithNext
 import com.ironlog.app.domain.formatSeconds
 import com.ironlog.app.domain.formatWeightValue
 import com.ironlog.app.domain.kgToUnit
+import com.ironlog.app.domain.linkWithNext as linkSupersets
 import com.ironlog.app.domain.nearlyEqual
+import com.ironlog.app.domain.normalizeSupersets
 import com.ironlog.app.domain.parseDecimal
 import com.ironlog.app.domain.parseInt
+import com.ironlog.app.domain.supersetLabels
 import com.ironlog.app.domain.unitToKg
+import com.ironlog.app.domain.unlinkSuperset as removeFromSuperset
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.PICKED_EXERCISES
 import com.ironlog.app.ui.appViewModel
-import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.RestTimePickerDialog
 import com.ironlog.app.ui.components.SetTypeBadge
+import com.ironlog.app.ui.components.SupersetLabel
 import com.ironlog.app.ui.components.SyncedNumberField
 import com.ironlog.app.ui.components.setTypeColor
+import com.ironlog.app.ui.components.supersetBar
+import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
 import com.ironlog.app.ui.workout.parseDurationInput
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -256,8 +263,12 @@ fun RoutineEditorScreen(
                     )
                 }
             }
-            items(d.exercises, key = { it.key }) { ex ->
+            val supersetIds = d.exercises.map { it.supersetId }
+            val supersetLabels = supersetLabels(supersetIds)
+            itemsIndexed(d.exercises, key = { _, ex -> ex.key }) { index, ex ->
                 RoutineExerciseCard(
+                    superset = supersetLabels[index],
+                    canLinkWithNext = canLinkWithNext(supersetIds, index),
                     ex = ex,
                     vm = vm,
                     onRest = { restFor = ex },
@@ -307,7 +318,14 @@ private val ColWeight = 72.dp
 private val ColReps = 60.dp
 
 @Composable
-private fun RoutineExerciseCard(ex: DraftExercise, vm: RoutineEditorViewModel, onRest: () -> Unit, onReplace: () -> Unit) {
+private fun RoutineExerciseCard(
+    superset: String?,
+    canLinkWithNext: Boolean,
+    ex: DraftExercise,
+    vm: RoutineEditorViewModel,
+    onRest: () -> Unit,
+    onReplace: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     val unit = LocalSettings.current.unit
     val type = ex.exercise.type
@@ -315,9 +333,10 @@ private fun RoutineExerciseCard(ex: DraftExercise, vm: RoutineEditorViewModel, o
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.s),
     ) {
-        Column(Modifier.padding(vertical = Dimens.s)) {
+        Column(Modifier.supersetBar(superset != null).padding(vertical = Dimens.s)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = Dimens.m)) {
                 Column(Modifier.weight(1f)) {
+                    superset?.let { SupersetLabel(it) }
                     Text(ex.exercise.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                     Text(
                         "Rest: " + when (val r = ex.restSeconds ?: ex.exercise.restSeconds) {
@@ -336,6 +355,12 @@ private fun RoutineExerciseCard(ex: DraftExercise, vm: RoutineEditorViewModel, o
                         DropdownMenuItem(text = { Text("Rest timer") }, leadingIcon = { Icon(Icons.Outlined.Timer, null) }, onClick = { menu = false; onRest() })
                         DropdownMenuItem(text = { Text("Move up") }, leadingIcon = { Icon(Icons.Outlined.ArrowUpward, null) }, onClick = { menu = false; vm.move(ex.key, -1) })
                         DropdownMenuItem(text = { Text("Move down") }, leadingIcon = { Icon(Icons.Outlined.ArrowDownward, null) }, onClick = { menu = false; vm.move(ex.key, 1) })
+                        if (canLinkWithNext) {
+                            DropdownMenuItem(text = { Text("Superset with next") }, leadingIcon = { Icon(Icons.Outlined.Link, null) }, onClick = { menu = false; vm.linkWithNext(ex.key) })
+                        }
+                        if (superset != null) {
+                            DropdownMenuItem(text = { Text("Remove from superset") }, leadingIcon = { Icon(Icons.Outlined.LinkOff, null) }, onClick = { menu = false; vm.unlinkSuperset(ex.key) })
+                        }
                         DropdownMenuItem(text = { Text("Replace exercise") }, leadingIcon = { Icon(Icons.Outlined.SwapHoriz, null) }, onClick = { menu = false; onReplace() })
                         DropdownMenuItem(
                             text = { Text("Remove exercise", color = MaterialTheme.colorScheme.error) },

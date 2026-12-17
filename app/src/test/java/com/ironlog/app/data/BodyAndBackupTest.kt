@@ -216,6 +216,21 @@ class BodyAndBackupTest {
         )
         val lines = workoutsCsv(listOf(workout), WeightUnit.LB, ZoneOffset.UTC).trim().lines()
         assertEquals(2, lines.size)
-        assertEquals("1970-01-01 00:00,\"Push \"\"A\"\"\",\"Bench, flat\",1,Normal,220.46,lb,5,,", lines[1])
+        assertTrue(lines[0].endsWith(",notes,superset"))
+        assertEquals("1970-01-01 00:00,\"Push \"\"A\"\"\",\"Bench, flat\",1,Normal,220.46,lb,5,,,", lines[1])
+    }
+
+    @Test fun csvNamesSupersetsByLetter() {
+        fun ex(id: Long, superset: Int?) = WorkoutExerciseWithSets(
+            WorkoutExerciseEntity(id = id, workoutId = 1, exerciseId = id, position = id.toInt(), supersetId = superset),
+            ExerciseEntity(id = id, name = "E$id", muscle = MuscleGroup.CHEST, equipment = Equipment.BARBELL),
+            listOf(WorkoutSetEntity(id = id, workoutExerciseId = id, position = 0, weightKg = 50.0, reps = 5, done = true)),
+        )
+        val workout = WorkoutWithExercises(
+            WorkoutEntity(id = 1, name = "Pairs", startedAt = 0, endedAt = 3_600_000),
+            listOf(ex(1, null), ex(2, 3), ex(3, 3), ex(4, 5), ex(5, 5)),
+        )
+        val lines = workoutsCsv(listOf(workout), WeightUnit.KG, ZoneOffset.UTC).trim().lines().drop(1)
+        assertEquals(listOf("", "A", "A", "B", "B"), lines.map { it.substringAfterLast(',') })
     }
 }

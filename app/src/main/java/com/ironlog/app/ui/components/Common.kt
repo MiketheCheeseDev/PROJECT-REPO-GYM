@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -317,4 +319,21 @@ fun NoteField(value: String, onValueChange: (String) -> Unit, placeholder: Strin
             }
         },
     )
+}
+
+/** Accent bar along the left edge of an exercise card in a superset. Put it on the card's content, inside its clip. */
+@Composable
+fun Modifier.supersetBar(show: Boolean): Modifier {
+    if (!show) return this
+    val color = MaterialTheme.colorScheme.primary
+    return drawWithContent {
+        drawContent()
+        drawRect(color, size = Size(Dimens.xs.toPx(), size.height))
+    }
+}
+
+/** "Superset A" above the exercise name. */
+@Composable
+fun SupersetLabel(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = modifier)
 }

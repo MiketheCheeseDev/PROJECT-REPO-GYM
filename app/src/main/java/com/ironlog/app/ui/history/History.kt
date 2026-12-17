@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -64,6 +65,7 @@ import com.ironlog.app.domain.formatDuration
 import com.ironlog.app.domain.formatGoalValue
 import com.ironlog.app.domain.formatVolume
 import com.ironlog.app.domain.goalTitle
+import com.ironlog.app.domain.supersetLabels
 import com.ironlog.app.domain.workoutVolumeKg
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
@@ -71,8 +73,10 @@ import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.EmptyState
 import com.ironlog.app.ui.components.SectionHeader
 import com.ironlog.app.ui.components.StatItem
+import com.ironlog.app.ui.components.SupersetLabel
 import com.ironlog.app.ui.components.TextInputDialog
 import com.ironlog.app.ui.components.setTypeColor
+import com.ironlog.app.ui.components.supersetBar
 import com.ironlog.app.ui.exercises.formatDate
 import com.ironlog.app.ui.exercises.setLine
 import com.ironlog.app.ui.launchUi
@@ -295,12 +299,15 @@ fun WorkoutDetailScreen(
             if (goals.isNotEmpty()) {
                 item { EnterStaggered(index = 1, animate = justFinished) { GoalsReachedCard(goals) } }
             }
-            items(w.orderedExercises, key = { it.workoutExercise.id }) { e ->
+            val supersetLabels = supersetLabels(w.orderedExercises.map { it.workoutExercise.supersetId })
+            itemsIndexed(w.orderedExercises, key = { _, e -> e.workoutExercise.id }) { index, e ->
+                val superset = supersetLabels[index]
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(Modifier.padding(Dimens.l)) {
+                    Column(Modifier.supersetBar(superset != null).padding(Dimens.l)) {
+                        superset?.let { SupersetLabel(it) }
                         Text(
                             e.exercise.name,
                             style = MaterialTheme.typography.titleMedium,
