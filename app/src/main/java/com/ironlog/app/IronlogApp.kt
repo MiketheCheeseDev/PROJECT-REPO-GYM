@@ -19,6 +19,7 @@ import com.ironlog.app.data.repo.WorkoutRepository
 import com.ironlog.app.data.settings.SettingsRepository
 import com.ironlog.app.timer.RestNotifications
 import com.ironlog.app.timer.RestTimer
+import com.ironlog.app.widget.startWidgetUpdates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,6 +57,7 @@ open class IronlogApp : Application() {
         super.onCreate()
         container = createContainer()
         RestNotifications.createChannels(this)
+        startWidgetUpdates(this, container)
         container.appScope.launch {
             container.exercises.ensureSeeded()
             container.exercises.applySeedUpdates(container.settings)

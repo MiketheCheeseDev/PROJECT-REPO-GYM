@@ -7,6 +7,17 @@ const val LAUNCH_EXTRA = "ironlog.launch"
 sealed interface LaunchRequest {
     fun encode(): String
 
+    companion object {
+        /** The request [encode] wrote, or null for anything else. */
+        fun parse(value: String?): LaunchRequest? = when {
+            value == null -> null
+            value == "open" -> OpenRunning
+            value == "quick" -> QuickStart
+            value.startsWith("start:") -> value.removePrefix("start:").toLongOrNull()?.let { StartRoutine(it) }
+            else -> null
+        }
+    }
+
     /** Show the workout that is running. */
     data object OpenRunning : LaunchRequest {
         override fun encode() = "open"

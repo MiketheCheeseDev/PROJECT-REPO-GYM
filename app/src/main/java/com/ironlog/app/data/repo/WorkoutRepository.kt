@@ -15,8 +15,9 @@ import com.ironlog.app.domain.linkWithNext
 import com.ironlog.app.domain.newRecords
 import com.ironlog.app.domain.normalizeSupersets
 import com.ironlog.app.domain.unlinkSuperset as removeFromSuperset
-import kotlinx.coroutines.flow.Flow
+import com.ironlog.app.widget.LaunchRequest
 import java.util.Calendar
+import kotlinx.coroutines.flow.Flow
 
 data class NewRecord(val exercise: ExerciseEntity, val kind: RecordKind)
 
@@ -49,6 +50,19 @@ class WorkoutRepository(
         dao.getActive()?.let { return it.id }
         val now = clock()
         return dao.insertWorkout(WorkoutEntity(name = defaultName(now), startedAt = now))
+    }
+
+    /**
+     * The workout a widget tap leads to: the running one if there is one (never a second workout),
+     * else a new one for a start. Null when there is nothing to show (or the routine is gone).
+     */
+    suspend fun workoutFor(request: LaunchRequest): Long? {
+        dao.getActive()?.let { return it.id }
+        return when (request) {
+            LaunchRequest.OpenRunning -> null
+            LaunchRequest.QuickStart -> startEmpty()
+            is LaunchRequest.StartRoutine -> if (routineDao.get(request.id) != null) startFromRoutine(request.id) else null
+        }
     }
 
     /** Starts a workout pre-filled with the routine's exercises and planned sets. */

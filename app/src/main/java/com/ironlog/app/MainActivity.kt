@@ -1,5 +1,6 @@
 package com.ironlog.app
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -16,10 +17,18 @@ import com.ironlog.app.ui.IronlogNavHost
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.theme.IronlogTheme
 import com.ironlog.app.ui.theme.isDark
+import com.ironlog.app.widget.LAUNCH_EXTRA
+import com.ironlog.app.widget.LaunchRequest
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    /** What a widget tap asked for, until the nav host has handled it. */
+    private val launch = MutableStateFlow<LaunchRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // After rotation or process death the same intent comes back: it was handled already.
+        if (savedInstanceState == null) takeLaunch(intent)
         enableEdgeToEdge()
         val container = (application as IronlogApp).container
         setContent {
@@ -39,10 +48,22 @@ class MainActivity : ComponentActivity() {
             }
             IronlogTheme(current) {
                 CompositionLocalProvider(LocalSettings provides current) {
-                    IronlogNavHost()
+                    val request by launch.collectAsStateWithLifecycle()
+                    IronlogNavHost(launch = request, onLaunchHandled = { launch.value = null })
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeLaunch(intent)
+    }
+
+    private fun takeLaunch(intent: Intent?) {
+        val request = LaunchRequest.parse(intent?.getStringExtra(LAUNCH_EXTRA)) ?: return
+        intent?.removeExtra(LAUNCH_EXTRA)
+        launch.value = request
     }
 
     override fun onStart() {

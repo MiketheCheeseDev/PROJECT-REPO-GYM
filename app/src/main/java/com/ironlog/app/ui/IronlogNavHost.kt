@@ -28,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -75,6 +76,7 @@ import com.ironlog.app.ui.theme.Dimens
 import com.ironlog.app.ui.theme.Motion
 import com.ironlog.app.ui.workout.ActiveWorkoutScreen
 import com.ironlog.app.ui.workout.WorkoutHomeScreen
+import com.ironlog.app.widget.LaunchRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -124,9 +126,11 @@ private val tabs = listOf(
     Tab(ProfileTab, "Profile", Icons.Outlined.Person),
 )
 
-class MainViewModel(workouts: WorkoutRepository) : ViewModel() {
+class MainViewModel(private val workouts: WorkoutRepository) : ViewModel() {
     val active: StateFlow<WorkoutEntity?> =
         workouts.observeActive().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    suspend fun workoutFor(request: LaunchRequest): Long? = workouts.workoutFor(request)
 }
 
 private fun NavBackStackEntry?.isTab(): Boolean {
@@ -144,9 +148,21 @@ fun NavHostController.popWithResult(key: String, value: Any) {
 }
 
 @Composable
-fun IronlogNavHost(navController: NavHostController = rememberNavController()) {
+fun IronlogNavHost(
+    navController: NavHostController = rememberNavController(),
+    launch: LaunchRequest? = null,
+    onLaunchHandled: () -> Unit = {},
+) {
     val main = appViewModel { MainViewModel(it.workouts) }
     val active by main.active.collectAsStateWithLifecycle()
+    // A widget tap: show the running workout, or the one it starts.
+    LaunchedEffect(launch) {
+        val request = launch ?: return@LaunchedEffect
+        // Clearing the request changes this effect's key, so it comes after the work.
+        val workoutId = main.workoutFor(request)
+        workoutId?.let { navController.openWorkout(it) }
+        onLaunchHandled()
+    }
     val entry by navController.currentBackStackEntryAsState()
     val showBars = entry.isTab()
 

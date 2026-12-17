@@ -13,6 +13,7 @@ import com.ironlog.app.data.repo.ExerciseRepository
 import com.ironlog.app.data.repo.RoutineRepository
 import com.ironlog.app.data.repo.WorkoutRepository
 import com.ironlog.app.domain.RecordKind
+import com.ironlog.app.widget.LaunchRequest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -254,6 +255,29 @@ class WorkoutFlowTest {
         assertEquals(listOf(a), weIds(id))
         assertEquals(listOf(null), groups(id))
         assertFalse(b in weIds(id))
+    }
+
+    private suspend fun pushRoutine() = routines.save(RoutineDraft(name = "Push", exercises = listOf(ex(1, bench(), null))))
+
+    @Test fun widgetStartOpensTheRunningWorkout() = runBlocking {
+        val routine = pushRoutine()
+        val running = workouts.startEmpty()
+        assertEquals(running, workouts.workoutFor(LaunchRequest.StartRoutine(routine)))
+        assertEquals(running, workouts.workoutFor(LaunchRequest.QuickStart))
+        assertEquals(running, workouts.workoutFor(LaunchRequest.OpenRunning))
+        assertEquals(running, workouts.getActive()!!.id)
+        assertNull(workouts.getFull(running)!!.workout.routineId)
+    }
+
+    @Test fun widgetStartStartsTheRoutine() = runBlocking {
+        val routine = pushRoutine()
+        val id = workouts.workoutFor(LaunchRequest.StartRoutine(routine))!!
+        assertEquals(routine, workouts.getFull(id)!!.workout.routineId)
+    }
+
+    @Test fun widgetOpenWithNothingRunningDoesNothing() = runBlocking {
+        assertNull(workouts.workoutFor(LaunchRequest.OpenRunning))
+        assertNull(workouts.getActive())
     }
 
     @Test fun moveExerciseReorders() = runBlocking {

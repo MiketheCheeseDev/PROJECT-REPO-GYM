@@ -46,4 +46,13 @@ class WidgetSnapshotTest {
         assertEquals(running.startedAt, s.runningSince)
         assertEquals(4, s.goal)
     }
+
+    @Test fun launchRequestsRoundTrip() {
+        assertEquals(LaunchRequest.StartRoutine(12), LaunchRequest.parse(LaunchRequest.StartRoutine(12).encode()))
+        assertEquals(LaunchRequest.OpenRunning, LaunchRequest.parse(LaunchRequest.OpenRunning.encode()))
+        assertEquals(LaunchRequest.QuickStart, LaunchRequest.parse(LaunchRequest.QuickStart.encode()))
+        assertNull(LaunchRequest.parse("start:x"))
+        assertNull(LaunchRequest.parse("junk"))
+        assertNull(LaunchRequest.parse(null))
+    }
 }
