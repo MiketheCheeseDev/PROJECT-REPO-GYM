@@ -14,6 +14,7 @@ import com.ironlog.app.data.model.RoutineDraft
 import com.ironlog.app.data.repo.RoutineRepository
 import com.ironlog.app.data.db.ExerciseEntity
 import com.ironlog.app.data.db.IronlogDatabase
+import com.ironlog.app.data.db.MeasurementEntity
 import com.ironlog.app.data.db.WorkoutEntity
 import com.ironlog.app.data.db.WorkoutExerciseEntity
 import com.ironlog.app.data.db.WorkoutExerciseWithSets
@@ -161,6 +162,28 @@ class BodyAndBackupTest {
         backup.import(ByteArrayInputStream(old.toString().toByteArray()))
         val restored = RoutineRepository(db).observeAll().first().single { it.routine.name == "Pair" }
         assertEquals(listOf<Int?>(null, null), restored.orderedExercises.map { it.routineExercise.supersetId })
+    }
+
+    @Test fun backupKeepsFromHealth() = runBlocking {
+        body.addTypes(listOf("Body weight" to "kg"))
+        val type = body.observeTypes().first().single()
+        db.bodyDao().insertMeasurements(listOf(MeasurementEntity(typeId = type.id, value = 80.0, takenAt = 1_000, fromHealth = true)))
+        body.log(mapOf(type.id to 81.0), 2_000)
+        backup.import(ByteArrayInputStream(backup.encode(backup.createBackup()).toByteArray()))
+        assertEquals(listOf(true, false), body.observeMeasurements(type.id).first().sortedBy { it.takenAt }.map { it.fromHealth })
+    }
+
+    @Test fun oldBackupWithoutFromHealthRestores() = runBlocking {
+        body.addTypes(listOf("Body weight" to "kg"))
+        body.log(mapOf(body.observeTypes().first().single().id to 81.0), 2_000)
+        val current = Json.parseToJsonElement(backup.encode(backup.createBackup())).jsonObject
+        val old = JsonObject(
+            current + mapOf(
+                "measurements" to JsonArray(current["measurements"]!!.jsonArray.map { JsonObject(it.jsonObject - "fromHealth") }),
+            )
+        )
+        backup.import(ByteArrayInputStream(old.toString().toByteArray()))
+        assertEquals(listOf(false), body.observeMeasurements().first().map { it.fromHealth })
     }
 
     /** Backups from 0.1.0 and 0.2.0 use the old muscle names. They restore with the new ones. */

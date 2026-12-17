@@ -156,6 +156,9 @@ data class MeasurementEntity(
     val typeId: Long,
     val value: Double,
     val takenAt: Long,
+    /** Read from Health Connect (a scale, another app), so it is never sent back there. */
+    @ColumnInfo(defaultValue = "0")
+    val fromHealth: Boolean = false,
 )
 
 /**

@@ -165,6 +165,12 @@ interface WorkoutDao {
     fun observeFinishedStarts(): Flow<List<Long>>
 
     /** The routine the latest finished workout came from (workouts without a routine are skipped). */
+    @Query("SELECT id FROM workout WHERE endedAt IS NOT NULL")
+    suspend fun finishedIds(): List<Long>
+
+    @Query("SELECT id FROM workout WHERE endedAt IS NOT NULL")
+    fun observeFinishedIds(): Flow<List<Long>>
+
     @Query("SELECT routineId FROM workout WHERE endedAt IS NOT NULL AND routineId IS NOT NULL ORDER BY startedAt DESC LIMIT 1")
     fun observeLastRoutineId(): Flow<Long?>
 

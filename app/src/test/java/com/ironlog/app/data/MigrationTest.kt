@@ -129,6 +129,23 @@ class MigrationTest {
         }
     }
 
+    @Test fun version5DataSurvivesAndFromHealthIsFalse() {
+        helper.createDatabase(dbName, 5).apply {
+            execSQL("INSERT INTO measurement_type (id, name, unit, position) VALUES (1, 'Body weight', 'kg', 0)")
+            execSQL("INSERT INTO measurement (id, typeId, value, takenAt) VALUES (1, 1, 80.5, 1000)")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(dbName, 6, true, IronlogDatabase.MIGRATION_5_6).apply {
+            query("SELECT value, fromHealth FROM measurement").use {
+                assertEquals(true, it.moveToFirst())
+                assertEquals(80.5, it.getDouble(0), 0.0)
+                assertEquals(0, it.getInt(1))
+            }
+            close()
+        }
+    }
+
     /** Seed version 3 gives built-in exercises their finer muscles and leaves custom ones alone. */
     @Test fun seedVersion3RetagsBuiltInsOnly() {
         val context = ApplicationProvider.getApplicationContext<Context>()
