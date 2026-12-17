@@ -187,6 +187,10 @@ private val AppShapes = Shapes(
 
 fun Accent.color(): Color = Color(argb)
 
+/** The app's colours for an accent, for places outside Compose's MaterialTheme (the home screen widget). */
+internal fun ironlogColorScheme(accent: Accent, dark: Boolean): ColorScheme =
+    if (dark) darkScheme(accent.color()) else lightScheme(accent.color())
+
 @Composable
 fun isDark(settings: Settings): Boolean = when (settings.themeMode) {
     ThemeMode.SYSTEM -> isSystemInDarkTheme()

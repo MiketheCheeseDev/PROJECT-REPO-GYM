@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Ironlog</string>
+    <string name="widget_name">This week</string>
+    <string name="widget_description">This week\'s workouts and your next routine</string>
 </resources>
