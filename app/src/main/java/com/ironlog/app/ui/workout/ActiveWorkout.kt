@@ -97,6 +97,7 @@ import com.ironlog.app.data.model.ExerciseType
 import com.ironlog.app.data.model.SetType
 import com.ironlog.app.data.model.WeightUnit
 import com.ironlog.app.data.settings.Settings
+import com.ironlog.app.domain.restsAfter
 import com.ironlog.app.domain.ProgressionTarget
 import com.ironlog.app.domain.completedSetCount
 import com.ironlog.app.domain.formatClock
@@ -199,7 +200,9 @@ class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) :
     fun setExerciseNotes(id: Long, text: String) = write { c.workouts.setExerciseNotes(id, text) }
     fun setExerciseRest(id: Long, sec: Int?) = write { c.workouts.setExerciseRest(id, sec) }
     fun move(id: Long, delta: Int) = write { c.workouts.moveExercise(workoutId, id, delta) }
-    fun remove(id: Long) = write { c.workouts.removeExercise(id) }
+    fun remove(id: Long) = write { c.workouts.removeExercise(workoutId, id) }
+    fun linkWithNext(id: Long) = write { c.workouts.linkSupersetWithNext(workoutId, id) }
+    fun unlinkSuperset(id: Long) = write { c.workouts.unlinkSuperset(workoutId, id) }
 
     fun fillTarget(workoutExerciseId: Long, target: ProgressionTarget) =
         write { c.workouts.fillTarget(workoutExerciseId, target.weightKg, target.reps) }
@@ -229,11 +232,18 @@ class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) :
             if (set.durationSec == null && duration != null) c.workouts.setDuration(set.id, duration)
             c.workouts.setDone(set.id, true)
         }
-        if (!editing && settings.restTimerEnabled) {
+        if (!editing && settings.restTimerEnabled && restsAfter(ex)) {
             val seconds = ex.workoutExercise.restSeconds ?: ex.exercise.restSeconds ?: settings.defaultRestSeconds
             if (seconds > 0) c.restTimer.start(seconds, ex.exercise.name)
         }
         return null
+    }
+
+    /** In a superset the rest timer waits for a set of its last exercise. */
+    private fun restsAfter(ex: WorkoutExerciseWithSets): Boolean {
+        val ordered = workout.value?.orderedExercises ?: return true
+        val index = ordered.indexOfFirst { it.workoutExercise.id == ex.workoutExercise.id }
+        return index < 0 || restsAfter(ordered.map { it.workoutExercise.supersetId }, index)
     }
 
     fun adjustRest(delta: Int) = c.restTimer.adjust(delta)

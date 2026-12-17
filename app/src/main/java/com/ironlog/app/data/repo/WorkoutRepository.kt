@@ -11,7 +11,10 @@ import com.ironlog.app.data.model.SetType
 import com.ironlog.app.domain.RecordKind
 import com.ironlog.app.domain.SessionSets
 import com.ironlog.app.domain.computeRecords
+import com.ironlog.app.domain.linkWithNext
 import com.ironlog.app.domain.newRecords
+import com.ironlog.app.domain.normalizeSupersets
+import com.ironlog.app.domain.unlinkSuperset as removeFromSuperset
 import kotlinx.coroutines.flow.Flow
 import java.util.Calendar
 
@@ -155,7 +158,40 @@ class WorkoutRepository(
 
     suspend fun updateWorkoutExercise(exercise: WorkoutExerciseEntity) = dao.updateExercise(exercise)
 
-    suspend fun removeExercise(workoutExerciseId: Long) = dao.deleteExercise(workoutExerciseId)
+    suspend fun removeExercise(workoutId: Long, workoutExerciseId: Long) = db.withTransaction {
+        dao.deleteExercise(workoutExerciseId)
+        keepSupersetsValid(workoutId)
+    }
+
+    /** Puts an exercise and the next one into one superset (joining their supersets if they have one). */
+    suspend fun linkSupersetWithNext(workoutId: Long, workoutExerciseId: Long) =
+        changeSupersets(workoutId, workoutExerciseId, ::linkWithNext)
+
+    /** Takes an exercise out of its superset. */
+    suspend fun unlinkSuperset(workoutId: Long, workoutExerciseId: Long) =
+        changeSupersets(workoutId, workoutExerciseId, ::removeFromSuperset)
+
+    private suspend fun changeSupersets(
+        workoutId: Long,
+        workoutExerciseId: Long,
+        change: (List<Int?>, Int) -> List<Int?>,
+    ) = db.withTransaction {
+        val list = dao.exercisesOf(workoutId)
+        val index = list.indexOfFirst { it.id == workoutExerciseId }
+        if (index < 0) return@withTransaction
+        writeSupersets(list, change(list.map { it.supersetId }, index))
+    }
+
+    /** After the order or the members changed: lone members leave, split groups get their own ids. */
+    private suspend fun keepSupersetsValid(workoutId: Long) {
+        val list = dao.exercisesOf(workoutId)
+        writeSupersets(list, normalizeSupersets(list.map { it.supersetId }))
+    }
+
+    private suspend fun writeSupersets(list: List<WorkoutExerciseEntity>, ids: List<Int?>) {
+        val changed = list.zip(ids).filter { (e, id) -> e.supersetId != id }.map { (e, id) -> e.copy(supersetId = id) }
+        if (changed.isNotEmpty()) dao.updateExercises(changed)
+    }
 
     suspend fun replaceExercise(workoutExerciseId: Long, newExerciseId: Long) {
         val we = dao.getExercise(workoutExerciseId) ?: return
@@ -171,6 +207,7 @@ class WorkoutRepository(
         val item = list.removeAt(from)
         list.add(to, item)
         dao.updateExercises(list.mapIndexed { i, e -> e.copy(position = i) })
+        keepSupersetsValid(workoutId)
     }
 
     suspend fun hasCompletedSets(workoutId: Long): Boolean =
@@ -183,6 +220,7 @@ class WorkoutRepository(
     suspend fun finish(workoutId: Long) = db.withTransaction {
         dao.deleteUndoneSets(workoutId)
         dao.deleteEmptyExercises(workoutId)
+        keepSupersetsValid(workoutId)
         val workout = dao.get(workoutId) ?: return@withTransaction
         if (workout.endedAt == null) dao.updateWorkout(workout.copy(endedAt = clock()))
         Unit

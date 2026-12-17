@@ -60,6 +60,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavBackStackEntry
+import com.ironlog.app.domain.linkWithNext as linkSupersets
+import com.ironlog.app.domain.normalizeSupersets
+import com.ironlog.app.domain.unlinkSuperset as removeFromSuperset
 import com.ironlog.app.AppContainer
 import com.ironlog.app.data.model.DraftExercise
 import com.ironlog.app.data.model.DraftSet
@@ -149,7 +152,20 @@ class RoutineEditorViewModel(private val c: AppContainer, routineId: Long?) : Vi
     fun setReps(exKey: Long, setKey: Long, r: Int?) = editSet(exKey, setKey) { it.copy(reps = r) }
     fun setDuration(exKey: Long, setKey: Long, s: Int?) = editSet(exKey, setKey) { it.copy(durationSec = s) }
     fun setRest(exKey: Long, s: Int?) = editExercise(exKey) { it.copy(restSeconds = s) }
-    fun remove(exKey: Long) = edit { d -> d.copy(exercises = d.exercises.filterNot { it.key == exKey }) }
+    fun remove(exKey: Long) = edit { d -> d.copy(exercises = d.exercises.filterNot { it.key == exKey }).withValidSupersets() }
+
+    fun linkWithNext(exKey: Long) = changeSupersets(exKey, ::linkSupersets)
+    fun unlinkSuperset(exKey: Long) = changeSupersets(exKey, ::removeFromSuperset)
+
+    private fun changeSupersets(exKey: Long, change: (List<Int?>, Int) -> List<Int?>) = edit { d ->
+        val index = d.exercises.indexOfFirst { it.key == exKey }
+        if (index < 0) d else d.withSupersets(change(d.exercises.map { it.supersetId }, index))
+    }
+
+    private fun RoutineDraft.withSupersets(ids: List<Int?>) =
+        copy(exercises = exercises.zip(ids) { e, id -> e.copy(supersetId = id) })
+
+    private fun RoutineDraft.withValidSupersets() = withSupersets(normalizeSupersets(exercises.map { it.supersetId }))
 
     fun move(exKey: Long, delta: Int) = edit { d ->
         val list = d.exercises.toMutableList()
@@ -157,7 +173,7 @@ class RoutineEditorViewModel(private val c: AppContainer, routineId: Long?) : Vi
         val to = from + delta
         if (from < 0 || to !in list.indices) return@edit d
         list.add(to, list.removeAt(from))
-        d.copy(exercises = list)
+        d.copy(exercises = list).withValidSupersets()
     }
 
     suspend fun save() {

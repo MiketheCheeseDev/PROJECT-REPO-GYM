@@ -206,6 +206,56 @@ class WorkoutFlowTest {
         assertEquals(listOf(null, null, null), routines.loadDraft(routineId)!!.exercises.map { it.supersetId })
     }
 
+    private suspend fun groups(workoutId: Long) = workouts.getFull(workoutId)!!.orderedExercises.map { it.workoutExercise.supersetId }
+    private suspend fun weIds(workoutId: Long) = workouts.getFull(workoutId)!!.orderedExercises.map { it.workoutExercise.id }
+
+    private suspend fun workoutWith(vararg names: String): Long {
+        val id = workouts.startEmpty()
+        workouts.addExercises(id, names.map { named(it).id })
+        return id
+    }
+
+    @Test fun linkAndUnlinkInAWorkout() = runBlocking {
+        val id = workoutWith("Bench Press (Barbell)", "Bicep Curl (Dumbbell)", "Triceps Pushdown (Cable)")
+        val (a, b, _) = weIds(id)
+        workouts.linkSupersetWithNext(id, a)
+        assertEquals(listOf(1, 1, null), groups(id))
+        workouts.linkSupersetWithNext(id, b)
+        assertEquals(listOf(1, 1, 1), groups(id))
+        workouts.unlinkSuperset(id, b)
+        assertEquals(listOf(null, null, null), groups(id))
+    }
+
+    @Test fun movingAwayFromAPartnerDissolvesThePair() = runBlocking {
+        val id = workoutWith("Bench Press (Barbell)", "Bicep Curl (Dumbbell)", "Triceps Pushdown (Cable)")
+        val (a, b, _) = weIds(id)
+        workouts.linkSupersetWithNext(id, a)
+        workouts.moveExercise(id, b, 1)
+        assertEquals(listOf(null, null, null), groups(id))
+    }
+
+    @Test fun removingAPartnerDissolvesThePair() = runBlocking {
+        val id = workoutWith("Bench Press (Barbell)", "Bicep Curl (Dumbbell)")
+        val (a, _) = weIds(id)
+        workouts.linkSupersetWithNext(id, a)
+        workouts.removeExercise(id, a)
+        assertEquals(listOf(null), groups(id))
+    }
+
+    @Test fun finishDropsLonePartner() = runBlocking {
+        val id = workoutWith("Bench Press (Barbell)", "Squat (Barbell)")
+        val (a, b) = weIds(id)
+        workouts.linkSupersetWithNext(id, a)
+        workouts.getFull(id)!!.orderedExercises.first().orderedSets.forEach {
+            workouts.updateSet(it.copy(weightKg = 60.0, reps = 8, done = true))
+        }
+        assertEquals(listOf(1, 1), groups(id))
+        workouts.finish(id)
+        assertEquals(listOf(a), weIds(id))
+        assertEquals(listOf(null), groups(id))
+        assertFalse(b in weIds(id))
+    }
+
     @Test fun moveExerciseReorders() = runBlocking {
         val id = workouts.startEmpty()
         val all = exercises.observeAll().first()
