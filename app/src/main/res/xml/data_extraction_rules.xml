@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12 and newer. Progress photos never go to Google's cloud backup. A direct transfer to a
      new phone (cable or local Wi-Fi, no server) still takes them. The coach's API key goes nowhere:
-     it is encrypted with a key that stays in this phone's Keystore, so a copy would be useless. -->
+     it is encrypted with a key that stays in this phone's Keystore, so a copy would be useless. What
+     was sent to Health Connect is per phone, so a new phone starts its own record of it. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="progress_photos/" />
         <exclude domain="sharedpref" path="coach_secret.xml" />
+        <exclude domain="file" path="datastore/health.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="coach_secret.xml" />
+        <exclude domain="file" path="datastore/health.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

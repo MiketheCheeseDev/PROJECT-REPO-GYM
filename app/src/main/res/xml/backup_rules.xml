@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older: progress photos and the coach's API key are never backed up by Android. -->
+<!-- Android 11 and older: progress photos, the coach's API key and the Health Connect sync record
+     are never backed up by Android. -->
 <full-backup-content>
     <exclude domain="file" path="progress_photos/" />
     <exclude domain="sharedpref" path="coach_secret.xml" />
+    <exclude domain="file" path="datastore/health.preferences_pb" />
 </full-backup-content>
