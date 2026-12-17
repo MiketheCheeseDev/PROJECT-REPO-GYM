@@ -231,6 +231,8 @@ data class CoachMessageEntity(
     val createdAt: Long,
     val inputTokens: Int? = null,
     val outputTokens: Int? = null,
+    /** Routines the coach built in this answer, as JSON (see CoachRoutines.kt); null for a plain answer. */
+    val routines: String? = null,
 ) {
     companion object {
         const val USER = "user"

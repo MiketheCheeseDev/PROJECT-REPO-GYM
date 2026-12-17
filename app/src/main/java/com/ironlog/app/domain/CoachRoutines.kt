@@ -157,3 +157,12 @@ fun routinesText(routines: List<PlannedRoutine>, library: List<ExerciseEntity>, 
         "$head\n$lines"
     }
 }
+
+/** Added to the coach's instructions for a routine request. */
+const val ROUTINE_INSTRUCTIONS = """The person asks you to build workout routines. Answer in JSON that follows the schema.
+- message: 2 to 4 short plain-text sentences on how the routines fit their training and their request.
+- routines: 1 to 7 routines, one per training day of the split, each with 3 to 10 exercises chosen only from the exercise names in the schema. Keep the name short, like "Upper A"; notes can be empty.
+- superset: the same letter (A, B, ...) for exercises done back to back, placed next to each other; otherwise null.
+- sets: working sets, 1 to 10. reps: reps per set; for timed exercises such as Plank, seconds.
+- weightKg: a starting weight in kg from their recent sets and records in the summary, or null when there is no history or no weight is used.
+- restSeconds: rest after each set, or null for the default."""

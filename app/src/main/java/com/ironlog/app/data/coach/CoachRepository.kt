@@ -2,22 +2,36 @@ package com.ironlog.app.data.coach
 
 import com.ironlog.app.data.db.CoachMessageEntity
 import com.ironlog.app.data.db.IronlogDatabase
+import com.ironlog.app.data.db.ExerciseEntity
 import com.ironlog.app.data.db.WorkoutWithExercises
+import com.ironlog.app.data.model.DraftExercise
+import com.ironlog.app.data.model.DraftSet
+import com.ironlog.app.data.model.ExerciseType
+import com.ironlog.app.data.model.RoutineDraft
+import com.ironlog.app.data.model.WeightUnit
 import com.ironlog.app.data.repo.GoalRepository
+import com.ironlog.app.data.repo.RoutineRepository
 import com.ironlog.app.data.settings.Settings
 import com.ironlog.app.data.settings.SettingsRepository
 import com.ironlog.app.domain.CoachData
 import com.ironlog.app.domain.LiftRank
 import com.ironlog.app.domain.RankLift
+import com.ironlog.app.domain.ROUTINE_INSTRUCTIONS
 import com.ironlog.app.domain.RankStandard
 import com.ironlog.app.domain.coachSummary
 import com.ironlog.app.domain.coachSystemText
 import com.ironlog.app.domain.computeRecords
+import com.ironlog.app.domain.decodeRoutines
+import com.ironlog.app.domain.encodeRoutines
 import com.ironlog.app.domain.latestBodyWeightKg
+import com.ironlog.app.domain.parseRoutines
 import com.ironlog.app.domain.rankLift
+import com.ironlog.app.domain.routineSchema
+import com.ironlog.app.domain.routinesText
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -28,6 +42,14 @@ data class CoachUsage(val questions: Int, val tokens: Int)
 /** Messages sent with each question, including it. */
 private const val HistoryMessages = 20
 const val CUT_OFF_NOTE = "(Answer cut off. Ask for the rest.)"
+
+/** The question a routine request is stored as, followed by ": " and what was asked for. */
+const val ROUTINE_REQUEST = "Build a routine"
+
+/** Room for up to 7 routines of JSON on top of the model's thinking. */
+private const val RoutineOutputTokens = 16_384
+
+private fun isRoutineRequest(text: String) = text == ROUTINE_REQUEST || text.startsWith("$ROUTINE_REQUEST: ")
 
 /**
  * The coach: keeps the conversation on the phone and asks Gemini with the user's own key. Each
@@ -44,13 +66,25 @@ class CoachRepository(
 ) {
     private val dao = db.coachDao()
     private val goals = GoalRepository(db, clock, zone)
+    private val routineRepository = RoutineRepository(db)
 
     fun observeMessages(): Flow<List<CoachMessageEntity>> = dao.observeAll()
 
     suspend fun hasKey(): Boolean = readKey() != null
 
-    /** Saves the key without surrounding spaces or line breaks; a blank key removes it. */
-    suspend fun saveKey(key: String) = withContext(Dispatchers.IO) { keys.write(key.trim().ifEmpty { null }) }
+    /**
+     * Saves the key without surrounding spaces or line breaks; a blank key removes it. Throws
+     * [CoachError.KeyNotSaved] when the phone cannot store it (the Keystore can fail on some phones).
+     */
+    suspend fun saveKey(key: String) = withContext(Dispatchers.IO) {
+        try {
+            keys.write(key.trim().ifEmpty { null })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw CoachError.KeyNotSaved
+        }
+    }
 
     suspend fun removeKey() = withContext(Dispatchers.IO) { keys.write(null) }
 
@@ -64,6 +98,52 @@ class CoachRepository(
         val key = readKey() ?: throw CoachError.MissingKey
         dao.insert(CoachMessageEntity(role = CoachMessageEntity.USER, text = question.trim(), createdAt = clock()))
         answer(key)
+    }
+
+    /**
+     * Stores "Build a routine: [request]" and asks for routines as JSON limited to the exercises in
+     * the library. On failure the request stays, so [retry] asks for routines again.
+     */
+    suspend fun buildRoutines(request: String) {
+        val key = readKey() ?: throw CoachError.MissingKey
+        val text = request.trim().let { if (it.isEmpty()) ROUTINE_REQUEST else "$ROUTINE_REQUEST: $it" }
+        dao.insert(CoachMessageEntity(role = CoachMessageEntity.USER, text = text, createdAt = clock()))
+        answer(key)
+    }
+
+    /**
+     * Saves routine [index] of answer [messageId] at the end of the routine list. Exercises are found
+     * by name in any letter case; ones no longer in the library are left out. Returns the new
+     * routine's id, or null when none of its exercises is found.
+     */
+    suspend fun saveRoutine(messageId: Long, index: Int): Long? {
+        val message = dao.get(messageId) ?: return null
+        val routines = decodeRoutines(message.routines)
+        val plan = routines.getOrNull(index) ?: return null
+        val library = db.exerciseDao().getAll().associateBy { it.name.trim().lowercase() }
+        val letters = mutableMapOf<String, Int>()
+        var key = 0L
+        val exercises = plan.exercises.mapNotNull { e ->
+            val exercise = library[e.exercise.trim().lowercase()] ?: return@mapNotNull null
+            DraftExercise(
+                key = key++,
+                exercise = exercise,
+                restSeconds = e.restSeconds,
+                supersetId = e.superset?.let { letters.getOrPut(it) { letters.size + 1 } },
+                sets = List(e.sets) {
+                    when (exercise.type) {
+                        ExerciseType.DURATION -> DraftSet(key++, durationSec = e.reps)
+                        ExerciseType.REPS_ONLY -> DraftSet(key++, reps = e.reps)
+                        ExerciseType.WEIGHT_REPS -> DraftSet(key++, weightKg = e.weightKg, reps = e.reps)
+                    }
+                },
+            )
+        }
+        if (exercises.isEmpty()) return null
+        val id = routineRepository.save(RoutineDraft(name = plan.name, notes = plan.notes, exercises = exercises))
+        val updated = routines.toMutableList().also { it[index] = plan.copy(savedAs = id) }
+        dao.update(message.copy(routines = encodeRoutines(updated)))
+        return id
     }
 
     /** Asks again for the last unanswered question, without storing it twice. */
@@ -85,10 +165,17 @@ class CoachRepository(
     suspend fun listModels(): List<String> = client.listModels(readKey() ?: throw CoachError.MissingKey)
 
     private suspend fun answer(key: String) {
-        val turns = turns(dao.all().takeLast(HistoryMessages))
-        if (turns.lastOrNull()?.role != ChatRole.USER) return
+        val messages = dao.all().takeLast(HistoryMessages)
         val current = settings.current()
-        val reply = client.generate(key, current.coachModel, coachSystemText(summary(current)), turns)
+        val library = db.exerciseDao().getAll()
+        val turns = turns(messages, library, current.unit)
+        if (turns.lastOrNull()?.role != ChatRole.USER) return
+        val system = coachSystemText(summary(current))
+        if (isRoutineRequest(messages.last().text)) {
+            answerWithRoutines(key, current.coachModel, system, turns, library)
+            return
+        }
+        val reply = client.generate(key, current.coachModel, system, turns)
         val text = if (reply.truncated) reply.text.trimEnd() + "\n\n" + CUT_OFF_NOTE else reply.text.trim()
         dao.insert(
             CoachMessageEntity(
@@ -98,17 +185,39 @@ class CoachRepository(
         )
     }
 
+    private suspend fun answerWithRoutines(key: String, model: String, system: String, turns: List<ChatTurn>, library: List<ExerciseEntity>) {
+        val reply = client.generate(
+            key, model, system + "\n\n" + ROUTINE_INSTRUCTIONS, turns,
+            schema = routineSchema(library.map { it.name }), maxOutputTokens = RoutineOutputTokens,
+        )
+        val parsed = try {
+            parseRoutines(reply.text, library)
+        } catch (e: CoachError.Server) {
+            if (reply.truncated) throw CoachError.Server(0, "The answer was cut off. Ask for fewer routines.") else throw e
+        }
+        dao.insert(
+            CoachMessageEntity(
+                role = CoachMessageEntity.MODEL, text = parsed.message, createdAt = clock(),
+                inputTokens = reply.inputTokens, outputTokens = reply.outputTokens,
+                routines = parsed.routines.takeIf { it.isNotEmpty() }?.let(::encodeRoutines),
+            ),
+        )
+    }
+
     /**
      * Chat turns for the API: starting with a question, and with messages of the same role in a row
-     * (a question that failed, then another) joined into one turn.
+     * (a question that failed, then another) joined into one turn. Routines in an answer follow its
+     * text as plain lines.
      */
-    private fun turns(messages: List<CoachMessageEntity>): List<ChatTurn> {
+    private fun turns(messages: List<CoachMessageEntity>, library: List<ExerciseEntity>, unit: WeightUnit): List<ChatTurn> {
         val out = mutableListOf<ChatTurn>()
         messages.dropWhile { it.role != CoachMessageEntity.USER }.forEach { m ->
             val role = if (m.role == CoachMessageEntity.USER) ChatRole.USER else ChatRole.MODEL
+            val routines = decodeRoutines(m.routines)
+            val text = if (routines.isEmpty()) m.text else m.text + "\n\n" + routinesText(routines, library, unit)
             val last = out.lastOrNull()
-            if (last != null && last.role == role) out[out.lastIndex] = last.copy(text = last.text + "\n\n" + m.text)
-            else out += ChatTurn(role, m.text)
+            if (last != null && last.role == role) out[out.lastIndex] = last.copy(text = last.text + "\n\n" + text)
+            else out += ChatTurn(role, text)
         }
         return out
     }

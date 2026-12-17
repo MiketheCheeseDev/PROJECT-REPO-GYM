@@ -146,6 +146,22 @@ class MigrationTest {
         }
     }
 
+    @Test fun version6DataSurvivesAndRoutinesIsNull() {
+        helper.createDatabase(dbName, 6).apply {
+            execSQL("INSERT INTO coach_message (id, role, text, createdAt) VALUES (1, 'model', 'Hi', 1000)")
+            close()
+        }
+
+        helper.runMigrationsAndValidate(dbName, 7, true, IronlogDatabase.MIGRATION_6_7).apply {
+            query("SELECT text, routines FROM coach_message").use {
+                assertEquals(true, it.moveToFirst())
+                assertEquals("Hi", it.getString(0))
+                assertEquals(true, it.isNull(1))
+            }
+            close()
+        }
+    }
+
     /** Seed version 3 gives built-in exercises their finer muscles and leaves custom ones alone. */
     @Test fun seedVersion3RetagsBuiltInsOnly() {
         val context = ApplicationProvider.getApplicationContext<Context>()

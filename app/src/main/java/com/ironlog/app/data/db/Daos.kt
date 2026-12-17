@@ -423,6 +423,12 @@ interface CoachDao {
     @Insert
     suspend fun insert(message: CoachMessageEntity): Long
 
+    @Update
+    suspend fun update(message: CoachMessageEntity)
+
+    @Query("SELECT * FROM coach_message WHERE id = :id")
+    suspend fun get(id: Long): CoachMessageEntity?
+
     @Query("DELETE FROM coach_message")
     suspend fun deleteAll()
 
