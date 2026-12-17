@@ -24,6 +24,8 @@ data class HealthState(
     val lastReadAt: Long? = null,
     val lastError: String? = null,
     val written: Map<String, String> = emptyMap(),
+    /** When sync was first switched on, which is when Health Connect first gave access. */
+    val firstOnAt: Long? = null,
 )
 
 /** Kept out of Android's backups (see the backup rules): it describes this phone's Health Connect. */
@@ -36,6 +38,7 @@ class HealthStore(private val store: DataStore<Preferences>) {
         val lastRead = longPreferencesKey("last_read")
         val lastError = stringPreferencesKey("last_error")
         val written = stringSetPreferencesKey("written")
+        val firstOn = longPreferencesKey("first_on")
     }
 
     val state: Flow<HealthState> = store.data.map { p ->
@@ -45,12 +48,17 @@ class HealthStore(private val store: DataStore<Preferences>) {
             lastReadAt = p[Keys.lastRead],
             lastError = p[Keys.lastError],
             written = p[Keys.written].orEmpty().associate { it.substringBefore(SEPARATOR) to it.substringAfter(SEPARATOR, "") },
+            firstOnAt = p[Keys.firstOn],
         )
     }
 
     suspend fun current(): HealthState = state.first()
 
-    suspend fun setEnabled(value: Boolean) = store.edit { it[Keys.enabled] = value }
+    /** Switches sync on or off. The first switch on [at] is kept for good. */
+    suspend fun setEnabled(value: Boolean, at: Long? = null) = store.edit {
+        it[Keys.enabled] = value
+        if (value && at != null && it[Keys.firstOn] == null) it[Keys.firstOn] = at
+    }
 
     /** A sync went through. [readAt] is set when readings were read. */
     suspend fun recordSuccess(at: Long, readAt: Long?) = store.edit {

@@ -63,7 +63,7 @@ class HealthSyncTest {
     private suspend fun finished(name: String, start: Long): Long =
         db.workoutDao().insertWorkout(WorkoutEntity(name = name, startedAt = start, endedAt = start + 3_600_000))
 
-    private suspend fun enable() = store.setEnabled(true)
+    private suspend fun enable() = sync.setEnabled(true)
 
     private suspend fun bodyWeightType(name: String = "Body weight", unit: String = "kg"): Long {
         body.addTypes(listOf(name to unit))
@@ -189,16 +189,27 @@ class HealthSyncTest {
         assertTrue(fake.weights.isEmpty())
     }
 
-    @Test fun readWindowStartsAYearBackThenTwoDaysBeforeLastRead() = runBlocking {
+    /** Health Connect lets an app read others' data only from 30 days before its first grant; older is an error. */
+    @Test fun readWindowStartsBeforeFirstSwitchOnThenTwoDaysBeforeLastRead() = runBlocking {
         enable()
         sync.sync()
         val first = now
         now += day
         sync.sync()
         assertEquals(
-            listOf(Instant.ofEpochMilli(first).minus(Duration.ofDays(365)), Instant.ofEpochMilli(first).minus(Duration.ofDays(2))),
+            listOf(Instant.ofEpochMilli(first).minus(Duration.ofDays(29)), Instant.ofEpochMilli(first).minus(Duration.ofDays(2))),
             fake.readSince,
         )
+    }
+
+    @Test fun switchingOffAndOnKeepsTheFirstWindow() = runBlocking {
+        val first = now
+        enable()
+        sync.setEnabled(false)
+        now += 40 * day
+        enable()
+        sync.sync()
+        assertEquals(listOf(Instant.ofEpochMilli(first).minus(Duration.ofDays(29))), fake.readSince)
     }
 
     @Test fun failureRecordsErrorAndRetriesNextTime() = runBlocking {

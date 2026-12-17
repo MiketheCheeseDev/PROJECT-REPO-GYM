@@ -53,7 +53,7 @@ class HealthSync(
 
     val state: Flow<HealthState> = store.state
 
-    suspend fun setEnabled(value: Boolean) = store.setEnabled(value)
+    suspend fun setEnabled(value: Boolean) = store.setEnabled(value, at = clock())
 
     /** On app open: syncs when switched on and the last sync is older than 15 minutes. */
     suspend fun syncIfDue() {
@@ -87,7 +87,7 @@ class HealthSync(
             if (HealthAccess.WRITE_EXERCISE in granted) out = sendWorkouts(written, unit, out)
             if (HealthAccess.WRITE_WEIGHT in granted) out = sendWeights(written, now, out)
             val reads = HealthAccess.READ_WEIGHT in granted || HealthAccess.READ_BODY_FAT in granted
-            if (reads) out = importReadings(granted, state.lastReadAt, now, unit, out)
+            if (reads) out = importReadings(granted, state, now, unit, out)
             store.setWritten(written)
             store.recordSuccess(now, readAt = if (reads) now else null)
             out
@@ -142,12 +142,15 @@ class HealthSync(
 
     private suspend fun importReadings(
         granted: Set<HealthAccess>,
-        lastReadAt: Long?,
+        state: HealthState,
         now: Long,
         unit: WeightUnit,
         out: SyncOutcome,
     ): SyncOutcome {
-        val since = Instant.ofEpochMilli(lastReadAt?.let { it - OVERLAP_MS } ?: (now - FIRST_READ_MS))
+        // Health Connect reads other apps' data only from 30 days before Ironlog was first given
+        // access; asking for older is an error. A day less keeps clear of that edge.
+        val earliest = (state.firstOnAt ?: now) - READ_WINDOW_MS
+        val since = Instant.ofEpochMilli(((state.lastReadAt ?: earliest) - OVERLAP_MS).coerceAtLeast(earliest))
         var imported = 0
         if (HealthAccess.READ_WEIGHT in granted) {
             val readings = gateway.readWeights(since).filter { !it.fromThisApp }
@@ -189,7 +192,7 @@ class HealthSync(
     private companion object {
         const val DUE_AFTER_MS = 15 * 60_000L
         const val OVERLAP_MS = 2 * 86_400_000L
-        const val FIRST_READ_MS = 365 * 86_400_000L
+        const val READ_WINDOW_MS = 29 * 86_400_000L
         const val CHUNK = 200
         const val WORKOUT_PREFIX = "workout-"
         const val WEIGHT_PREFIX = "weight-"

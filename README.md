@@ -87,8 +87,9 @@ and newer; on Android 9 to 13 it is an app from the Play Store, and Settings off
 - **What goes in:** each finished workout as a strength training session (its name, start, end, and
   a line per exercise with its sets and best set), and each body weight you log in Ironlog. A
   workout that is still running is never sent.
-- **What comes back:** weight and body fat that other apps wrote, up to a year back on the first
-  sync. They land in your "Body weight" and "Body fat" measurements (created if missing), marked as
+- **What comes back:** weight and body fat that other apps wrote, from about a month before you
+  first switched sync on (Health Connect lets an app read other apps' data only that far back).
+  They land in your "Body weight" and "Body fat" measurements (created if missing), marked as
   imported, so they are never sent back. What Ironlog wrote itself is skipped.
 - **When:** when you open the app and the last sync is more than 15 minutes old, a few seconds after
   you finish a workout or log a weight while the app is open, and on "Sync now". Never in the
