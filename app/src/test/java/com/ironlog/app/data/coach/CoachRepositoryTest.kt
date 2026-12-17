@@ -14,6 +14,10 @@ import com.ironlog.app.data.repo.WorkoutRepository
 import com.ironlog.app.data.settings.SettingsRepository
 import com.ironlog.app.domain.decodeRoutines
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -261,6 +265,20 @@ class CoachRepositoryTest {
         assertEquals(List(3) { 45 }, ex[2].sets.map { it.durationSec })
         assertNull(ex[2].sets.first().reps)
         assertEquals(id, decodeRoutines(coach.observeMessages().first().last().routines).single().savedAs)
+    }
+
+    /** Two taps on "Save routine" (or one before "Saved" shows) keep one copy. */
+    @Test fun savingTwiceKeepsOneRoutine() = runBlocking {
+        val messageId = built()
+        val routines = RoutineRepository(db)
+        val ids = coroutineScope { List(2) { async(Dispatchers.Default) { coach.saveRoutine(messageId, 0) } }.awaitAll() }
+        assertEquals(ids[0], ids[1])
+        assertEquals(ids[0], routines.observeAll().first().single { it.routine.name == "Upper A" }.routine.id)
+        assertEquals(ids[0], coach.saveRoutine(messageId, 0))
+        assertEquals(1, routines.observeAll().first().count { it.routine.name == "Upper A" })
+        routines.delete(ids[0]!!)
+        val again = coach.saveRoutine(messageId, 0)
+        assertTrue(again != null && again != ids[0])
     }
 
     @Test fun saveFindsRenamedCaseAndSkipsMissing() = runBlocking {

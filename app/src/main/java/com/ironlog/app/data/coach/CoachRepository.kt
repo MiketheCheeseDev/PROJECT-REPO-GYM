@@ -35,6 +35,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class CoachUsage(val questions: Int, val tokens: Int)
@@ -67,6 +69,7 @@ class CoachRepository(
     private val dao = db.coachDao()
     private val goals = GoalRepository(db, clock, zone)
     private val routineRepository = RoutineRepository(db)
+    private val saving = Mutex()
 
     fun observeMessages(): Flow<List<CoachMessageEntity>> = dao.observeAll()
 
@@ -114,12 +117,14 @@ class CoachRepository(
     /**
      * Saves routine [index] of answer [messageId] at the end of the routine list. Exercises are found
      * by name in any letter case; ones no longer in the library are left out. Returns the new
-     * routine's id, or null when none of its exercises is found.
+     * routine's id, or null when none of its exercises is found. A routine already saved and still
+     * in the list is not saved twice (a double tap returns the same id).
      */
-    suspend fun saveRoutine(messageId: Long, index: Int): Long? {
+    suspend fun saveRoutine(messageId: Long, index: Int): Long? = saving.withLock {
         val message = dao.get(messageId) ?: return null
         val routines = decodeRoutines(message.routines)
         val plan = routines.getOrNull(index) ?: return null
+        plan.savedAs?.let { if (routineRepository.get(it) != null) return it }
         val library = db.exerciseDao().getAll().associateBy { it.name.trim().lowercase() }
         val letters = mutableMapOf<String, Int>()
         var key = 0L
@@ -143,7 +148,7 @@ class CoachRepository(
         val id = routineRepository.save(RoutineDraft(name = plan.name, notes = plan.notes, exercises = exercises))
         val updated = routines.toMutableList().also { it[index] = plan.copy(savedAs = id) }
         dao.update(message.copy(routines = encodeRoutines(updated)))
-        return id
+        id
     }
 
     /** Asks again for the last unanswered question, without storing it twice. */
