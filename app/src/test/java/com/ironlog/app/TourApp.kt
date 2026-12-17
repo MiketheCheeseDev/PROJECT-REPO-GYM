@@ -24,7 +24,9 @@ class TourApp : IronlogApp() {
         // A file of its own per app, so one test's switch does not carry into the next.
         healthStore = HealthStore(PreferenceDataStoreFactory.create { File(cacheDir, "health-${UUID.randomUUID()}.preferences_pb") }),
         transport = HttpTransport { request ->
-            if (request.url.contains(":generateContent")) {
+            if (request.url.contains(":generateContent") && request.body.orEmpty().contains("responseJsonSchema")) {
+                HttpResponse(200, geminiAnswer(TourRoutines, prompt = 5_100, candidates = 900))
+            } else if (request.url.contains(":generateContent")) {
                 HttpResponse(200, geminiAnswer(TourAnswer, prompt = 3_400, candidates = 260))
             } else {
                 HttpResponse(200, TourModels)
@@ -41,6 +43,22 @@ private val TourAnswer = """
     - **Overhead press** is stuck at 42.5 kg for 8, 8, 7 since week one. Try 45 kg for 3 sets of 6 next time and build back up to 8.
 
     Meanwhile your body weight dropped 3 kg and your waist 3.5 cm, so you got stronger while getting lighter. If you want the squat goal of 140 kg in time, add a third set and keep adding 2.5 kg a week.
+""".trimIndent()
+
+private val TourRoutines = """
+    {"message":"Two upper and two lower days fit your four days and keep your bench and squat moving. Overhead press drops to 40 kg so you can build back to 8 reps.",
+     "routines":[
+      {"name":"Upper A","notes":"Heavy presses first, then rows and arms.","exercises":[
+        {"exercise":"Bench Press (Barbell)","superset":null,"sets":4,"reps":8,"weightKg":80,"restSeconds":150},
+        {"exercise":"Bent Over Row (Barbell)","superset":null,"sets":4,"reps":8,"weightKg":70,"restSeconds":120},
+        {"exercise":"Overhead Press (Barbell)","superset":null,"sets":3,"reps":8,"weightKg":40,"restSeconds":120},
+        {"exercise":"Bicep Curl (Dumbbell)","superset":"A","sets":3,"reps":12,"weightKg":14,"restSeconds":60},
+        {"exercise":"Triceps Rope Pushdown","superset":"A","sets":3,"reps":12,"weightKg":25,"restSeconds":60}]},
+      {"name":"Lower A","notes":"Squat heavy, hinge light.","exercises":[
+        {"exercise":"Squat (Barbell)","superset":null,"sets":4,"reps":5,"weightKg":105,"restSeconds":180},
+        {"exercise":"Romanian Deadlift (Barbell)","superset":null,"sets":3,"reps":8,"weightKg":80,"restSeconds":120},
+        {"exercise":"Walking Lunge (Dumbbell)","superset":null,"sets":3,"reps":10,"weightKg":16,"restSeconds":90},
+        {"exercise":"Plank","superset":null,"sets":3,"reps":45,"weightKg":null,"restSeconds":60}]}]}
 """.trimIndent()
 
 private val TourModels = """

@@ -4,12 +4,14 @@ import android.graphics.Bitmap
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ironlog.app.data.settings.Settings
 import com.ironlog.app.ui.coach.ApiKeyDialog
+import com.ironlog.app.ui.coach.ModelPickerDialog
 import com.ironlog.app.ui.theme.IronlogTheme
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -70,5 +72,16 @@ class CoachDialogsTest {
     @Test fun noRemoveWithoutAKey() {
         show(hasKey = false)
         rule.onNodeWithText("Remove").assertDoesNotExist()
+    }
+
+    @Test fun modelPickerShowsAnyFailure() {
+        rule.setContent {
+            IronlogTheme(Settings()) {
+                ModelPickerDialog(current = "gemini-x", load = { throw IllegalStateException("boom") }, onPick = {}, onDismiss = {})
+            }
+        }
+        rule.onNodeWithText("Check key").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("Something went wrong. boom").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Check key").assertIsEnabled()
     }
 }

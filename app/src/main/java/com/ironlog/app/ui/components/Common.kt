@@ -129,6 +129,7 @@ fun TextInputDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
     label: String? = null,
+    placeholder: String? = null,
 ) {
     var text by remember { mutableStateOf(initial) }
     AlertDialog(
@@ -140,6 +141,7 @@ fun TextInputDialog(
                 onValueChange = { text = it },
                 singleLine = true,
                 label = label?.let { { Text(it) } },
+                placeholder = placeholder?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
             )

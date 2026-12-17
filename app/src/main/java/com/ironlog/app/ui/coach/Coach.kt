@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +37,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,10 +49,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,10 +63,16 @@ import androidx.lifecycle.viewModelScope
 import com.ironlog.app.AppContainer
 import com.ironlog.app.data.coach.CoachError
 import com.ironlog.app.data.db.CoachMessageEntity
+import com.ironlog.app.data.model.ExerciseType
+import com.ironlog.app.data.model.WeightUnit
+import com.ironlog.app.domain.PlannedRoutine
+import com.ironlog.app.domain.decodeRoutines
+import com.ironlog.app.domain.routineLine
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
 import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.SurfaceCard
+import com.ironlog.app.ui.components.TextInputDialog
 import com.ironlog.app.ui.theme.Dimens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,6 +80,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -115,6 +129,12 @@ private val Suggestions = listOf(
 
 private const val BubbleWidth = 0.85f
 
+private const val BuildChip = "Build me a routine"
+private const val BuildPlaceholder = "4 days, upper/lower, 60 minutes, dumbbells only"
+
+/** Something typed that waits for the one-time consent: a question, or a routine request. */
+private data class Pending(val text: String, val routine: Boolean)
+
 class CoachViewModel(private val c: AppContainer) : ViewModel() {
     /** Null until loaded. */
     val messages: StateFlow<List<CoachMessageEntity>?> =
@@ -139,8 +159,21 @@ class CoachViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /** Ids of the routines that exist now, so a card whose routine was deleted can save it again. */
+    val routineIds: StateFlow<Set<Long>> =
+        c.routines.observeAll().map { list -> list.map { it.routine.id }.toSet() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** Exercise type by lower-case name, for the lines of a routine card. */
+    val exerciseTypes: StateFlow<Map<String, ExerciseType>> =
+        c.exercises.observeAll().map { list -> list.associate { it.name.lowercase() to it.type } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
     fun send(question: String) = request { c.coach.ask(question) }
+    fun build(request: String) = request { c.coach.buildRoutines(request) }
     fun retry() = request { c.coach.retry() }
+
+    /** Saves a routine from an answer. False when none of its exercises is in the library now. */
+    suspend fun saveRoutine(messageId: Long, index: Int): Boolean = c.coach.saveRoutine(messageId, index) != null
 
     private fun request(block: suspend () -> Unit) {
         if (_sending.value) return
@@ -189,9 +222,16 @@ fun CoachScreen(onBack: () -> Unit) {
     val hasKey by keys.hasKey.collectAsStateWithLifecycle()
     val settings = LocalSettings.current
 
+    val routineIds by vm.routineIds.collectAsStateWithLifecycle()
+    val exerciseTypes by vm.exerciseTypes.collectAsStateWithLifecycle()
+    val keyError by keys.keyError.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
     var input by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
-    var pendingConsent by remember { mutableStateOf<String?>(null) }
+    var showBuild by remember { mutableStateOf(false) }
+    var pendingConsent by remember { mutableStateOf<Pending?>(null) }
     var showSent by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var editKey by remember { mutableStateOf(false) }
@@ -202,19 +242,40 @@ fun CoachScreen(onBack: () -> Unit) {
         val q = question.trim()
         if (q.isEmpty() || sending) return
         if (!settings.coachConsent) {
-            pendingConsent = q
+            pendingConsent = Pending(q, routine = false)
             return
         }
         input = ""
         vm.send(q)
     }
 
+    fun submitBuild(request: String) {
+        if (sending) return
+        if (!settings.coachConsent) {
+            pendingConsent = Pending(request, routine = true)
+            return
+        }
+        vm.build(request)
+    }
+
+    fun saveRoutine(messageId: Long, index: Int) {
+        scope.launch {
+            if (!vm.saveRoutine(messageId, index)) snackbar.showSnackbar("None of its exercises are in your library now.")
+        }
+    }
+
     val list = messages.orEmpty()
     val intro = list.isEmpty() && hasKey == true
     val retryCard = unanswered && !sending && error == null && hasKey == true
-    val itemCount = list.size + listOf(intro, sending, error != null, retryCard, hasKey == false).count { it }
+    val routinesById = list.associate { it.id to decodeRoutines(it.routines) }
+    val itemCount = list.size + routinesById.values.sumOf { it.size } +
+        listOf(intro, sending, error != null, retryCard, hasKey == false).count { it }
+    // A new answer opens at the start of its text, with its routine cards below it. Status items
+    // at the end (thinking, an error, retry, no key) are what to see, so they win.
+    val trailing = listOf(sending, error != null, retryCard, hasKey == false).any { it }
+    val lastMessageItem = list.dropLast(1).sumOf { 1 + routinesById[it.id].orEmpty().size }
     LaunchedEffect(itemCount) {
-        if (itemCount > 0) listState.animateScrollToItem(itemCount - 1)
+        if (itemCount > 0) listState.animateScrollToItem(if (list.isEmpty() || trailing) itemCount - 1 else lastMessageItem)
     }
 
     Scaffold(
@@ -226,6 +287,11 @@ fun CoachScreen(onBack: () -> Unit) {
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Coach options") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Build a routine") },
+                                enabled = hasKey == true && !sending,
+                                onClick = { menu = false; showBuild = true },
+                            )
                             DropdownMenuItem(text = { Text("What gets sent") }, onClick = { menu = false; showSent = true })
                             DropdownMenuItem(
                                 text = { Text("Start over") },
@@ -237,6 +303,7 @@ fun CoachScreen(onBack: () -> Unit) {
                 },
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()) {
             LazyColumn(
@@ -255,16 +322,29 @@ fun CoachScreen(onBack: () -> Unit) {
                         )
                     }
                 }
-                items(list, key = { it.id }) { message ->
-                    if (message.role == CoachMessageEntity.USER) {
-                        Bubble(fromUser = true) { Text(message.text, style = MaterialTheme.typography.bodyMedium) }
-                    } else {
-                        Bubble(fromUser = false) { CoachText(message.text) }
+                list.forEach { message ->
+                    item(key = message.id) {
+                        if (message.role == CoachMessageEntity.USER) {
+                            Bubble(fromUser = true, text = message.text) { Text(message.text, style = MaterialTheme.typography.bodyMedium) }
+                        } else {
+                            Bubble(fromUser = false, text = message.text) { CoachText(message.text) }
+                        }
+                    }
+                    routinesById[message.id].orEmpty().forEachIndexed { index, routine ->
+                        item(key = "${message.id}:$index") {
+                            RoutineProposalCard(
+                                routine = routine,
+                                types = exerciseTypes,
+                                unit = settings.unit,
+                                saved = routine.savedAs != null && routine.savedAs in routineIds,
+                                onSave = { saveRoutine(message.id, index) },
+                            )
+                        }
                     }
                 }
                 if (sending) {
                     item {
-                        Bubble(fromUser = false) {
+                        Bubble(fromUser = false, text = "Thinking...") {
                             Text("Thinking...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -287,6 +367,7 @@ fun CoachScreen(onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(Dimens.s),
                         modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Dimens.screen),
                     ) {
+                        SuggestionChip(onClick = { showBuild = true }, label = { Text(BuildChip) })
                         Suggestions.forEach { s -> SuggestionChip(onClick = { submit(s) }, label = { Text(s) }) }
                     }
                 }
@@ -310,7 +391,7 @@ fun CoachScreen(onBack: () -> Unit) {
         }
     }
 
-    pendingConsent?.let { question ->
+    pendingConsent?.let { pending ->
         ConfirmDialog(
             title = "Send to Google?",
             text = COACH_DISCLOSURE,
@@ -318,11 +399,25 @@ fun CoachScreen(onBack: () -> Unit) {
             onConfirm = {
                 pendingConsent = null
                 vm.consent()
-                input = ""
-                vm.send(question)
+                if (pending.routine) {
+                    vm.build(pending.text)
+                } else {
+                    input = ""
+                    vm.send(pending.text)
+                }
             },
             onDismiss = { pendingConsent = null },
             destructive = false,
+        )
+    }
+    if (showBuild) {
+        TextInputDialog(
+            title = "What should it be?",
+            initial = "",
+            confirmLabel = "Build",
+            placeholder = BuildPlaceholder,
+            onConfirm = ::submitBuild,
+            onDismiss = { showBuild = false },
         )
     }
     if (showSent) SentDialog(load = vm::summary, onDismiss = { showSent = false })
@@ -338,16 +433,20 @@ fun CoachScreen(onBack: () -> Unit) {
     if (editKey) {
         ApiKeyDialog(hasKey = hasKey == true, onSave = keys::saveKey, onRemove = keys::removeKey, onDismiss = { editKey = false })
     }
+    keyError?.let { KeyNotSavedDialog(it, onRetry = { editKey = true }, onDismiss = keys::clearKeyError) }
     if (pickModel) {
         ModelPickerDialog(current = settings.coachModel, load = keys::listModels, onPick = keys::setModel, onDismiss = { pickModel = false })
     }
 }
 
+/** A chat bubble. TalkBack reads it as one item that starts with who wrote it ("You: ...", "Coach: ..."). */
 @Composable
-private fun Bubble(fromUser: Boolean, content: @Composable ColumnScope.() -> Unit) {
+private fun Bubble(fromUser: Boolean, text: String, content: @Composable ColumnScope.() -> Unit) {
+    val description = (if (fromUser) "You: " else "Coach: ") + text
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start) {
         Column(Modifier.fillMaxWidth(BubbleWidth), horizontalAlignment = if (fromUser) Alignment.End else Alignment.Start) {
             Surface(
+                modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
                 shape = MaterialTheme.shapes.large,
                 color = if (fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                 contentColor = if (fromUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
@@ -375,6 +474,50 @@ private fun CoachText(text: String) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** A routine the coach built: its name, notes, one line per exercise and "Save routine". */
+@Composable
+private fun RoutineProposalCard(
+    routine: PlannedRoutine,
+    types: Map<String, ExerciseType>,
+    unit: WeightUnit,
+    saved: Boolean,
+    onSave: () -> Unit,
+) {
+    val supersets = routine.exercises.any { it.superset != null }
+    SurfaceCard {
+        Text(routine.name, style = MaterialTheme.typography.titleMedium)
+        if (routine.notes.isNotBlank()) {
+            Text(routine.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(Dimens.s))
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+            routine.exercises.forEach { e ->
+                Row {
+                    if (supersets) {
+                        Text(
+                            e.superset.orEmpty(),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.width(Dimens.l).semantics { contentDescription = e.superset?.let { "Superset $it" }.orEmpty() },
+                        )
+                    }
+                    Text(
+                        routineLine(e, types[e.exercise.lowercase()] ?: ExerciseType.WEIGHT_REPS, unit),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
+        TextButton(onClick = onSave, enabled = !saved, modifier = Modifier.align(Alignment.End)) {
+            if (saved) {
+                Icon(Icons.Filled.Check, contentDescription = null)
+                Spacer(Modifier.width(Dimens.s))
+            }
+            Text(if (saved) "Saved" else "Save routine")
         }
     }
 }

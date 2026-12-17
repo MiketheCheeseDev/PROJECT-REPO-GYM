@@ -30,4 +30,9 @@ class CoachTextTest {
     @Test fun errorTextNamesTheModel() {
         assertTrue(coachErrorText(CoachError.UnknownModel("x")).contains("\"x\""))
     }
+
+    @Test fun timeoutAndKeyErrorsSayWhatHappened() {
+        assertEquals("The answer took too long. Try again.", coachErrorText(CoachError.Timeout))
+        assertTrue(coachErrorText(CoachError.KeyNotSaved).contains("couldn't store the key"))
+    }
 }

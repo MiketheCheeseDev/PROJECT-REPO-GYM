@@ -44,10 +44,12 @@ import com.ironlog.app.data.coach.CoachError
 import com.ironlog.app.data.coach.CoachUsage
 import com.ironlog.app.ui.LocalSettings
 import com.ironlog.app.ui.appViewModel
+import com.ironlog.app.ui.components.ConfirmDialog
 import com.ironlog.app.ui.components.SectionHeader
 import com.ironlog.app.ui.launchUi
 import com.ironlog.app.ui.theme.Dimens
 import java.text.NumberFormat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -66,6 +68,9 @@ class CoachSettingsViewModel(private val c: AppContainer) : ViewModel() {
     val hasKey: StateFlow<Boolean?> = _hasKey.asStateFlow()
     private val _usage = MutableStateFlow<CoachUsage?>(null)
     val usage: StateFlow<CoachUsage?> = _usage.asStateFlow()
+    /** Set when the phone could not store a key; the screen shows it until [clearKeyError]. */
+    private val _keyError = MutableStateFlow<CoachError?>(null)
+    val keyError: StateFlow<CoachError?> = _keyError.asStateFlow()
 
     init {
         refresh()
@@ -80,9 +85,17 @@ class CoachSettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun saveKey(key: String) {
         viewModelScope.launch {
-            c.coach.saveKey(key)
+            try {
+                c.coach.saveKey(key)
+            } catch (e: CoachError) {
+                _keyError.value = e
+            }
             refresh()
         }
+    }
+
+    fun clearKeyError() {
+        _keyError.value = null
     }
 
     fun removeKey() {
@@ -105,6 +118,7 @@ fun CoachSettingsSection(inset: Modifier) {
     val vm = appViewModel { CoachSettingsViewModel(it) }
     val hasKey by vm.hasKey.collectAsStateWithLifecycle()
     val usage by vm.usage.collectAsStateWithLifecycle()
+    val keyError by vm.keyError.collectAsStateWithLifecycle()
     val settings = LocalSettings.current
     var editKey by remember { mutableStateOf(false) }
     var pickModel by remember { mutableStateOf(false) }
@@ -144,9 +158,24 @@ fun CoachSettingsSection(inset: Modifier) {
     if (editKey) {
         ApiKeyDialog(hasKey = hasKey == true, onSave = vm::saveKey, onRemove = vm::removeKey, onDismiss = { editKey = false })
     }
+    keyError?.let { KeyNotSavedDialog(it, onRetry = { editKey = true }, onDismiss = vm::clearKeyError) }
     if (pickModel) {
         ModelPickerDialog(current = settings.coachModel, load = vm::listModels, onPick = vm::setModel, onDismiss = { pickModel = false })
     }
+}
+
+/** The key could not be stored; "Try again" opens the key dialog again. */
+@Composable
+fun KeyNotSavedDialog(error: CoachError, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog(
+        title = "Key not saved",
+        text = coachErrorText(error),
+        confirmLabel = "Try again",
+        onConfirm = onRetry,
+        onDismiss = onDismiss,
+        destructive = false,
+        dismissLabel = "Close",
+    )
 }
 
 /** "3 questions, 41,200 tokens". No money: the price depends on the model and the tier. */
@@ -206,8 +235,12 @@ fun ModelPickerDialog(current: String, load: suspend () -> List<String>, onPick:
         scope.launchUi {
             try {
                 models = load().sorted()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: CoachError) {
                 error = e
+            } catch (e: Exception) {
+                error = CoachError.Server(0, e.message ?: e.javaClass.simpleName)
             } finally {
                 loading = false
             }
