@@ -21,7 +21,7 @@ class BodyFigureTest {
     @Test fun hitTestFindsMuscles() {
         assertEquals(MuscleGroup.CHEST, muscleAt(FigureView.FRONT, 42f, 47f))
         assertEquals(MuscleGroup.CHEST, muscleAt(FigureView.FRONT, 58f, 47f)) // mirrored side
-        assertEquals(MuscleGroup.LATS, muscleAt(FigureView.BACK, 40f, 60f))
+        assertEquals(MuscleGroup.LATS, muscleAt(FigureView.BACK, 40f, 75f))
         assertEquals(null, muscleAt(FigureView.FRONT, 50f, 12f)) // head
         assertEquals(null, muscleAt(FigureView.FRONT, 5f, 200f)) // beside the figure
     }
