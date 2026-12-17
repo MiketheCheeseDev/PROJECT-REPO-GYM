@@ -95,6 +95,8 @@ fun coachLines(text: String): List<CoachLine> = text.lines().mapNotNull { raw ->
 
 fun coachErrorText(e: CoachError): String = when (e) {
     CoachError.Offline -> "No connection. Check your internet and try again."
+    CoachError.Timeout -> "The answer took too long. Try again."
+    CoachError.KeyNotSaved -> "This phone couldn't store the key securely. Try again."
     CoachError.InvalidKey -> "Google rejected the API key. Check it and try again."
     CoachError.MissingKey -> "Add your Gemini API key first."
     CoachError.RateLimited -> "Rate limit reached. Wait a minute and try again."

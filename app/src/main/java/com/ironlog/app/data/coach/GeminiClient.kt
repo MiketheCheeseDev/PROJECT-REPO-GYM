@@ -1,10 +1,12 @@
 package com.ironlog.app.data.coach
 
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 const val DEFAULT_COACH_MODEL = "gemini-3.8-flash"
@@ -26,6 +28,8 @@ sealed class CoachError(message: String) : Exception(message) {
     object InvalidKey : CoachError("API key rejected")
     object RateLimited : CoachError("Rate limit reached")
     object Offline : CoachError("Network unreachable")
+    object Timeout : CoachError("Answer took too long")
+    object KeyNotSaved : CoachError("Key could not be stored")
     object EmptyAnswer : CoachError("Answer had no text")
     class UnknownModel(val model: String) : CoachError("Model not available: $model")
     class Blocked(val reason: String) : CoachError("Blocked: $reason")
@@ -41,11 +45,23 @@ private val BlockReasons = setOf("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "S
 class GeminiClient(private val transport: HttpTransport, private val baseUrl: String = GEMINI_BASE_URL) {
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
 
-    suspend fun generate(apiKey: String, model: String, system: String, turns: List<ChatTurn>): CoachReply {
+    /** With a [schema], the answer is JSON that follows it (Gemini's structured output). */
+    suspend fun generate(
+        apiKey: String,
+        model: String,
+        system: String,
+        turns: List<ChatTurn>,
+        schema: JsonObject? = null,
+        maxOutputTokens: Int = MaxOutputTokens,
+    ): CoachReply {
         val request = GenerateRequest(
             systemInstruction = Content(parts = listOf(Part(text = system))),
             contents = turns.map { Content(role = if (it.role == ChatRole.USER) "user" else "model", parts = listOf(Part(text = it.text))) },
-            generationConfig = GenerationConfig(MaxOutputTokens),
+            generationConfig = GenerationConfig(
+                maxOutputTokens = maxOutputTokens,
+                responseMimeType = schema?.let { "application/json" },
+                responseJsonSchema = schema,
+            ),
         )
         val response = call(HttpRequest("POST", "$baseUrl/models/$model:generateContent", mapOf(KeyHeader to apiKey), json.encodeToString(request)))
         if (response.code == 404) throw CoachError.UnknownModel(model)
@@ -88,6 +104,8 @@ class GeminiClient(private val transport: HttpTransport, private val baseUrl: St
     private suspend fun call(request: HttpRequest): HttpResponse {
         val response = try {
             transport.send(request)
+        } catch (e: SocketTimeoutException) {
+            throw CoachError.Timeout
         } catch (e: IOException) {
             throw CoachError.Offline
         }
@@ -120,7 +138,12 @@ class GeminiClient(private val transport: HttpTransport, private val baseUrl: St
 
 @Serializable private data class Content(val role: String? = null, val parts: List<Part> = emptyList())
 
-@Serializable private data class GenerationConfig(val maxOutputTokens: Int)
+@Serializable
+private data class GenerationConfig(
+    val maxOutputTokens: Int,
+    val responseMimeType: String? = null,
+    val responseJsonSchema: JsonObject? = null,
+)
 
 @Serializable
 private data class GenerateRequest(val systemInstruction: Content, val contents: List<Content>, val generationConfig: GenerationConfig)

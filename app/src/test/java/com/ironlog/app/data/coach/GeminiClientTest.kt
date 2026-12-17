@@ -2,6 +2,8 @@ package com.ironlog.app.data.coach
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -11,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.net.SocketTimeoutException
 
 class GeminiClientTest {
     private val transport = FakeTransport()
@@ -113,6 +116,28 @@ class GeminiClientTest {
         val e = assertThrows<CoachError.Server> { ask() }
         assertEquals(500, e.code)
         assertEquals("Internal error encountered.", e.detail)
+    }
+
+    @Test fun schemaGoesIntoGenerationConfig() {
+        transport.reply(200, geminiAnswer("{}"))
+        val schema = buildJsonObject { put("type", JsonPrimitive("object")) }
+        runBlocking { client.generate("key-123", "gemini-3.8-flash", "SYSTEM", turns, schema = schema, maxOutputTokens = 16384) }
+        val config = Json.parseToJsonElement(transport.requests.single().body!!).jsonObject["generationConfig"]!!.jsonObject
+        assertEquals("application/json", config["responseMimeType"]!!.jsonPrimitive.content)
+        assertEquals(schema, config["responseJsonSchema"])
+        assertEquals(16384, config["maxOutputTokens"]!!.jsonPrimitive.int)
+    }
+
+    @Test fun noSchemaSendsNoMimeType() {
+        transport.reply(200, geminiAnswer("ok"))
+        ask()
+        val config = Json.parseToJsonElement(transport.requests.single().body!!).jsonObject["generationConfig"]!!.jsonObject
+        assertEquals(setOf("maxOutputTokens"), config.keys)
+    }
+
+    @Test fun timeoutIsNotOffline() {
+        transport.fail(SocketTimeoutException("Read timed out"))
+        assertThrows<CoachError.Timeout> { ask() }
     }
 
     @Test fun networkFailureThrowsOffline() {
