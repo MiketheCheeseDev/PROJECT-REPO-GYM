@@ -45,6 +45,15 @@ internal val LabelSize = 12.sp
 
 /** A measured value, the one big number of a widget. */
 internal val ValueSize = 22.sp
+
+/** Heights of one line of text in the sizes above at font scale 1, for room left to a bitmap. */
+internal val LabelLine = 16.dp
+internal val BodyLine = 20.dp
+internal val ValueLine = 30.dp
+
+/** The phone's font scale: text lines grow with it, a bitmap beside them has to shrink. */
+@Composable
+internal fun fontScale(): Float = androidx.glance.LocalContext.current.resources.configuration.fontScale
 private val PillPadH = 16.dp
 private val PillPadV = 6.dp
 

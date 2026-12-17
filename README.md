@@ -39,10 +39,37 @@ one below (any number in a row). Grouped exercises carry a "Superset A" label an
 the rest timer starts only after a set of the last exercise in the group. Groups carry over from
 routines to workouts and back, and show in history and the CSV export.
 
-Home screen widget: long-press the home screen, open Widgets and drag "This week" from Ironlog. It
-shows this week's workouts (or "2 of 4" with a weekly goal), a dot for each day you trained, and one
-button: Start the routine that comes after your last one, Open the workout that is running, or Quick
-start. It follows the app's theme and accent and updates when a workout starts or ends.
+Home screen widgets: five of them, under Ironlog in the launcher's widget list, or added from
+Settings > Home screen widgets.
+
+- **This week**: this week's workouts (or "2 of 4" with a weekly goal), a dot for each day you
+  trained, and one button: Start the routine that comes after your last one, Open the workout that
+  is running, or Quick start. Options: what the bottom row offers (next routine, quick start,
+  nothing) and the goal streak.
+- **Start**: one tap starts a workout, as small as one cell. Options: the next routine in order, an
+  empty workout, or a routine you pick. While a workout runs it shows since when and opens it.
+- **Last workout**: name, day, time, volume, sets and new records of your last workout; a tap opens
+  it.
+- **Muscles**: the body figure as a heat map of the last 7 or 30 days, front, back or both, with the
+  most trained muscles beside it when there is room; a tap opens Statistics.
+- **Measurement**: body weight or any measurement, its change over 30 or 90 days and a line of the
+  values; a tap opens it.
+
+Every widget has the same look options: theme (like the app, light, dark, or wallpaper colours on
+Android 12 and newer), background (solid, 80 % or 60 %) and accent (the app's or the wallpaper's).
+Change them later under Settings > Home screen widgets (Edit), or from a placed widget's own
+settings where the launcher offers them. Widgets update when a workout starts or ends and when you
+log a measurement. Their layouts are checked at the sizes of a Xiaomi 14T's home screen grid (4 and
+5 columns) at normal and large font.
+
+Xiaomi, Redmi and POCO phones stop apps in the background, which leaves widgets showing old numbers.
+In the app's system settings allow Autostart and set battery saver to "No restrictions". On those
+phones Settings > Home screen widgets shows this note with a button that opens the page.
+
+The body figure (statistics, exercises, the Muscles widget) is drawn from one set of shapes: a
+continuous silhouette with real proportions, muscles split into their visible parts with thin gaps
+between them, and flat fills in five steps of your accent. Below about 120 dp it merges the parts so
+it stays readable.
 
 Health Connect: Settings > Health Connect sends your finished workouts and the body weights you log
 to Health Connect, and brings back weight and body fat from other apps, such as a smart scale's. It
@@ -53,8 +80,9 @@ The designs and the decisions behind them are in
 [docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md),
 [docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md](docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md),
 [docs/superpowers/specs/2026-12-15-design-pass-design.md](docs/superpowers/specs/2026-12-15-design-pass-design.md),
-[docs/superpowers/specs/2026-12-15-coach-design.md](docs/superpowers/specs/2026-12-15-coach-design.md) and
-[docs/superpowers/specs/2026-12-17-ironlog-1-0-design.md](docs/superpowers/specs/2026-12-17-ironlog-1-0-design.md).
+[docs/superpowers/specs/2026-12-15-coach-design.md](docs/superpowers/specs/2026-12-15-coach-design.md),
+[docs/superpowers/specs/2026-12-17-ironlog-1-0-design.md](docs/superpowers/specs/2026-12-17-ironlog-1-0-design.md) and
+[docs/superpowers/specs/2026-12-17-ironlog-1-1-design.md](docs/superpowers/specs/2026-12-17-ironlog-1-1-design.md).
 
 ## Coach and privacy
 
@@ -170,11 +198,14 @@ IRONLOG_KEYSTORE_FILE=/path/to/ironlog-release.keystore IRONLOG_KEYSTORE_PASSWOR
 
 Unit tests cover the calculations, records, stats, goals, ranks, the database migrations, the
 Health Connect sync (against a Health Connect in memory), the coach's routines (against a canned
-Gemini answer) and the workout flow against a real Room database (Robolectric). A screenshot tour taps through every screen with sample data and writes
-PNGs to `app/build/screenshots`:
+Gemini answer), the widgets' data and layouts at each size, and the workout flow against a real
+Room database (Robolectric). A screenshot tour taps through every screen with sample data and writes
+PNGs to `app/build/screenshots`: the app's screens, every widget (`WidgetPictureTest`, including
+`14t-*` pictures at the Xiaomi 14T grid sizes at font scale 1.0 and 1.3), the body figure
+(`BodyAtlasPicture`) and the widget options screen (`WidgetOptionsScreen`):
 
 ```bash
-./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTour*' --tests '*WidgetPictureTest*' --tests '*CoachDialogsTest*' --tests '*PlateCalculatorDialogTest*'
+./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTour*' --tests '*WidgetPictureTest*' --tests '*BodyAtlasPicture*' --tests '*WidgetOptionsScreen*' --tests '*CoachDialogsTest*' --tests '*PlateCalculatorDialogTest*'
 ```
 
 ## Customizing

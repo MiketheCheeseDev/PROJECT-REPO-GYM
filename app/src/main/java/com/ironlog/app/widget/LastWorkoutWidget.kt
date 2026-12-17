@@ -20,6 +20,7 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Row
+import androidx.glance.layout.RowScope
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.width
@@ -81,10 +82,18 @@ fun lastWorkoutOf(workouts: List<WorkoutWithExercises>): LastWorkout? {
 /** "1 record", "3 records". */
 fun recordsText(records: Int): String = if (records == 1) "1 record" else "$records records"
 
-/** From this width the numbers sit in one row under the name. */
+/** From this width the numbers sit in rows under the name. */
 private val WideMinWidth = 250.dp
 
-private val LastSizes = setOf(DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp))
+/** From this height every number has room, also at a large font. */
+private val TallMinHeight = 170.dp
+
+/** From this height a wide widget lists the numbers one per row, when the font leaves room. */
+private val RoomyMinHeight = 200.dp
+
+private val LastSizes = setOf(
+    DpSize(110.dp, 110.dp), DpSize(110.dp, 170.dp), DpSize(250.dp, 110.dp), DpSize(250.dp, 170.dp), DpSize(250.dp, 200.dp),
+)
 
 /** Home screen widget: the last workout's name, day, time, sets, volume and new records. */
 class LastWorkoutWidget : GlanceAppWidget() {
@@ -128,7 +137,12 @@ fun LastWorkoutContent(
     options: LastWorkoutOptions = LastWorkoutOptions(),
 ) {
     val colors = GlanceTheme.colors
-    val wide = LocalSize.current.width >= WideMinWidth
+    val size = LocalSize.current
+    val wide = size.width >= WideMinWidth
+    val tall = size.height >= TallMinHeight
+    // Header (label, name) and four rows of numbers, grown by the font size.
+    val listHeight = WidgetPad * 2 + (LabelLine + BodyLine * 5) * fontScale()
+    val roomy = wide && size.height >= RoomyMinHeight && listHeight <= size.height
     val labelStyle = TextStyle(color = colors.onSurfaceVariant, fontSize = LabelSize)
     val nameStyle = TextStyle(color = colors.onSurface, fontSize = TitleSize, fontWeight = FontWeight.Medium)
     val numberStyle = TextStyle(color = colors.onSurface, fontSize = BodySize)
@@ -143,36 +157,66 @@ fun LastWorkoutContent(
     }
     val day = formatAgo(last.endedAt, now)
     val time = formatDuration(last.durationMs)
+    val sets = if (last.sets == 1) "1 set" else "${last.sets} sets"
     val volume = formatVolume(last.volumeKg, unit)
+    val records = last.records.takeIf { it > 0 }?.let(::recordsText)
+
+    @Composable
+    fun Line(label: String, value: String, style: TextStyle = numberStyle) {
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, GlanceModifier.defaultWeight(), style = TextStyle(color = colors.onSurfaceVariant, fontSize = BodySize), maxLines = 1)
+            Text(value, style = style, maxLines = 1)
+        }
+    }
+
+    @Composable
+    fun RowScope.Cell(text: String?, style: TextStyle = numberStyle) {
+        if (text == null) Spacer(GlanceModifier.defaultWeight()) else Text(text, GlanceModifier.defaultWeight(), style = style, maxLines = 1)
+    }
+
     WidgetFrame(options.common, open(LaunchRequest.OpenWorkout(last.id))) {
-        if (wide) {
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Last workout", GlanceModifier.defaultWeight(), style = labelStyle, maxLines = 1)
-                Text(day, style = labelStyle, maxLines = 1)
-            }
-            Text(last.name, style = nameStyle, maxLines = 1)
-            Spacer(GlanceModifier.defaultWeight())
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(time, GlanceModifier.defaultWeight(), style = numberStyle, maxLines = 1)
-                Text(if (last.sets == 1) "1 set" else "${last.sets} sets", GlanceModifier.defaultWeight(), style = numberStyle, maxLines = 1)
-                Text(volume, GlanceModifier.defaultWeight(), style = numberStyle, maxLines = 1)
-                if (last.records > 0) {
-                    Text(recordsText(last.records), GlanceModifier.defaultWeight(), style = recordStyle, maxLines = 1)
+        when {
+            wide -> {
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Last workout", GlanceModifier.defaultWeight(), style = labelStyle, maxLines = 1)
+                    Text(day, style = labelStyle, maxLines = 1)
+                }
+                Text(last.name, style = nameStyle, maxLines = 1)
+                Spacer(GlanceModifier.defaultWeight())
+                if (roomy) {
+                    val value = numberStyle.copy(fontWeight = FontWeight.Medium)
+                    Line("Time", time, value)
+                    Line("Volume", volume, value)
+                    Line("Sets", last.sets.toString(), value)
+                    if (last.records > 0) Line("Records", last.records.toString(), recordStyle)
+                } else if (tall) {
+                    // Two rows of two: four numbers in one row do not fit 4 cells at a large font.
+                    Row(GlanceModifier.fillMaxWidth()) { Cell(time); Cell(sets) }
+                    Row(GlanceModifier.fillMaxWidth()) { Cell(volume); Cell(records, recordStyle) }
                 } else {
-                    Spacer(GlanceModifier.defaultWeight())
+                    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Cell(time); Cell(sets); Cell(volume); Cell(records, recordStyle)
+                    }
                 }
             }
-        } else {
-            Text(last.name, style = nameStyle, maxLines = 1)
-            Text(day, style = labelStyle, maxLines = 1)
-            Spacer(GlanceModifier.defaultWeight())
-            Text(volume, style = numberStyle, maxLines = 1)
-            Row(GlanceModifier.fillMaxWidth()) {
+            tall -> {
+                Text(last.name, style = nameStyle, maxLines = 1)
+                Text(day, style = labelStyle, maxLines = 1)
+                Spacer(GlanceModifier.defaultWeight())
+                Text(volume, style = numberStyle, maxLines = 1)
                 Text(time, style = labelStyle, maxLines = 1)
-                if (last.records > 0) {
+                records?.let { Text(it, style = TextStyle(color = colors.primary, fontSize = LabelSize), maxLines = 1) }
+            }
+            else -> {
+                // Low: the day beside the name, and the records in place of the time when there are any.
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(last.name, GlanceModifier.defaultWeight(), style = nameStyle, maxLines = 1)
                     Spacer(GlanceModifier.width(8.dp))
-                    Text(recordsText(last.records), style = TextStyle(color = colors.primary, fontSize = LabelSize), maxLines = 1)
+                    Text(day, style = labelStyle, maxLines = 1)
                 }
+                Spacer(GlanceModifier.defaultWeight())
+                Text(volume, style = numberStyle, maxLines = 1)
+                Text(records ?: time, style = TextStyle(color = if (records != null) colors.primary else colors.onSurfaceVariant, fontSize = LabelSize), maxLines = 1)
             }
         }
     }

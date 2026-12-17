@@ -28,6 +28,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -139,12 +140,48 @@ class WidgetPictureTest {
         picture("49-measurement", DpSize(150.dp, 150.dp), widget = MeasurementWidget())
         picture("49b-measurement-small", DpSize(180.dp, 60.dp), widget = MeasurementWidget())
         picture("49c-measurement-wide", DpSize(320.dp, 160.dp), widget = MeasurementWidget())
+
+        xiaomiSizes()
+    }
+
+    /**
+     * Every widget at its smallest and its target size on the Xiaomi 14T: 393 dp wide with 5 columns
+     * (the tightest cells) and 443 dp wide with 4, each at font scale 1 and 1.3. A launcher cell is
+     * the screen split into columns and six rows below the status bar; a widget loses 16 dp of it.
+     */
+    private fun xiaomiSizes() {
+        data class Screen(val name: String, val cellW: Float, val cellH: Float)
+        val screens = listOf(Screen("393", 393f / 5, (875f - 200f) / 6), Screen("443", 443f / 4, (986f - 200f) / 6))
+        // Smallest size (from the provider's minimum resize) and target cells, per widget.
+        val widgets = listOf(
+            Triple("week", IronlogWidget(), DpSize(180.dp, 60.dp) to (4 to 2)),
+            Triple("start", StartWidget(), DpSize(40.dp, 40.dp) to (2 to 1)),
+            Triple("last", LastWorkoutWidget(), DpSize(110.dp, 110.dp) to (4 to 2)),
+            Triple("muscles", MusclesWidget(), DpSize(110.dp, 110.dp) to (2 to 2)),
+            Triple("measurement", MeasurementWidget(), DpSize(110.dp, 40.dp) to (2 to 2)),
+        )
+        fun cells(minDp: Float, cell: Float) = kotlin.math.ceil((minDp + CellLoss) / cell).toInt().coerceAtLeast(1)
+        listOf(1f, 1.3f).forEach { scale ->
+            RuntimeEnvironment.setFontScale(scale)
+            screens.forEach { screen ->
+                widgets.forEach { (name, widget, sizes) ->
+                    val (min, target) = sizes
+                    val smallest = cells(min.width.value, screen.cellW) to cells(min.height.value, screen.cellH)
+                    listOf(smallest, target).distinct().forEach { (cols, rows) ->
+                        val size = DpSize((cols * screen.cellW - CellLoss).dp, (rows * screen.cellH - CellLoss).dp)
+                        picture("14t-$name-${screen.name}-${cols}x$rows-$scale", size, widget = widget)
+                    }
+                }
+            }
+        }
+        RuntimeEnvironment.setFontScale(1f)
     }
 
     private companion object {
         const val MARGIN_DP = 16
         const val HOUR = 3_600_000L
         const val MINUTE = 60_000L
+        const val CellLoss = 16f
         const val BACKDROP = 0xFF3A4A5C.toInt()
     }
 }

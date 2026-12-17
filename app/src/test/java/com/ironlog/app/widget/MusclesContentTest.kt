@@ -30,5 +30,7 @@ class MusclesContentTest {
 
     @Test fun squareShowsNoNames() = show(trained, DpSize(150.dp, 150.dp), has = listOf("Last 7 days"), hasNot = listOf("Chest", "Triceps"))
 
+    @Test fun lowWideShowsNamesBesideOneView() = show(trained, DpSize(200.dp, 115.dp), has = listOf("Chest", "Last 7 days"))
+
     @Test fun nothingTrained() = show(emptyMap(), DpSize(320.dp, 160.dp), has = listOf("No sets in the last 7 days"))
 }

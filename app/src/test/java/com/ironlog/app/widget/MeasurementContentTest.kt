@@ -46,5 +46,7 @@ class MeasurementContentTest {
 
     @Test fun lowShowsTheValueOnly() = show(state, DpSize(180.dp, 60.dp), has = listOf("79.5 kg"), hasNot = listOf("in 30 days"))
 
+    @Test fun middleShowsNameOverValue() = show(state, DpSize(150.dp, 90.dp), has = listOf("Body weight", "79.5 kg"), hasNot = listOf("in 30 days"))
+
     @Test fun noEntriesYet() = show(state.copy(latest = null, change = null, values = emptyList()), DpSize(150.dp, 150.dp), has = listOf("No entries yet"))
 }

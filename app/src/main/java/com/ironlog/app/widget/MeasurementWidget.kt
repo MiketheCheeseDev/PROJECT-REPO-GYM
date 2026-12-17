@@ -94,6 +94,9 @@ fun measurementState(
 }
 
 /** Under this height the widget is one row: the name and the value. */
+private val TwoLinesMinHeight = 80.dp
+
+/** Under this height the name sits over the value; from it the change and the line chart follow. */
 private val TwoRowsMinHeight = 110.dp
 
 /** From this width the line chart sits beside the value instead of under it. */
@@ -104,10 +107,7 @@ private val MinChartHeight = 20.dp
 private val RowPad = 12.dp
 private val LowPad = 8.dp
 
-/** Heights of the lines above the chart in the small widget: name, value, change. */
-private val TextBlock = 62.dp
-
-private val MeasurementSizes = setOf(DpSize(110.dp, 40.dp), DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp))
+private val MeasurementSizes = setOf(DpSize(110.dp, 40.dp), DpSize(110.dp, 80.dp), DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp))
 
 /** Home screen widget: the latest value of one measurement, its change and a small line chart. */
 class MeasurementWidget : GlanceAppWidget() {
@@ -144,6 +144,7 @@ fun MeasurementContent(
 ) {
     val colors = GlanceTheme.colors
     val size = LocalSize.current
+    val scale = fontScale()
     val tap = state.typeId?.let { open(LaunchRequest.OpenMeasurement(it)) } ?: openApp
     val value = state.latest?.let { formatMeasurement(it, state.unit) }
     val change = state.change?.let { formatChange(it, state.unit) + " in ${options.days} days" }
@@ -151,8 +152,8 @@ fun MeasurementContent(
     val valueStyle = TextStyle(color = colors.onSurface, fontSize = ValueSize, fontWeight = FontWeight.Medium)
     val changeStyle = TextStyle(color = colors.onSurfaceVariant, fontSize = LabelSize)
 
-    if (size.height < TwoRowsMinHeight) {
-        WidgetFrame(options.common, tap, horizontalPad = RowPad, verticalPad = LowPad) {
+    when {
+        size.height < TwoLinesMinHeight -> WidgetFrame(options.common, tap, horizontalPad = RowPad, verticalPad = LowPad) {
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Text(state.name, GlanceModifier.defaultWeight(), style = nameStyle, maxLines = 1)
                 Spacer(GlanceModifier.width(LowPad))
@@ -163,34 +164,47 @@ fun MeasurementContent(
                 )
             }
         }
-        return
-    }
-    val innerW = size.width - WidgetPad * 2
-    val innerH = size.height - WidgetPad * 2
-    WidgetFrame(options.common, tap) {
-        Text(state.name, GlanceModifier.fillMaxWidth(), style = nameStyle, maxLines = 1)
-        if (value == null) {
+        size.height < TwoRowsMinHeight -> WidgetFrame(options.common, tap, horizontalPad = RowPad, verticalPad = LowPad) {
             Spacer(GlanceModifier.defaultWeight())
-            Text("No entries yet", style = TextStyle(color = colors.onSurface, fontSize = BodySize), maxLines = 2)
-            return@WidgetFrame
+            Text(state.name, style = nameStyle, maxLines = 1)
+            Text(value ?: "No entries yet", style = if (value != null) valueStyle else TextStyle(color = colors.onSurface, fontSize = BodySize), maxLines = 1)
+            Spacer(GlanceModifier.defaultWeight())
         }
-        if (size.width >= WideMinWidth) {
-            Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
-                Column(GlanceModifier.defaultWeight()) {
-                    Text(value, style = valueStyle, maxLines = 1)
-                    change?.let { Text(it, style = changeStyle, maxLines = 1) }
+        else -> {
+            val innerW = size.width - WidgetPad * 2
+            val innerH = size.height - WidgetPad * 2
+            WidgetFrame(options.common, tap) {
+                Text(state.name, GlanceModifier.fillMaxWidth(), style = nameStyle, maxLines = 1)
+                if (value == null) {
+                    Spacer(GlanceModifier.defaultWeight())
+                    Text("No entries yet", style = TextStyle(color = colors.onSurface, fontSize = BodySize), maxLines = 2)
+                    return@WidgetFrame
                 }
-                Spacer(GlanceModifier.width(WidgetPad))
-                Chart(state.values, innerW * ChartShare, innerH - NameLine)
+                if (size.width >= WideMinWidth) {
+                    Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.Bottom) {
+                        Column(GlanceModifier.defaultWeight()) {
+                            Text(value, style = valueStyle, maxLines = 1)
+                            change?.let { Text(it, style = changeStyle, maxLines = 2) }
+                        }
+                        Spacer(GlanceModifier.width(WidgetPad))
+                        Chart(state.values, innerW * ChartShare, innerH - LabelLine * scale)
+                    }
+                } else {
+                    // The change may wrap to a second line at a large font; the chart gets what is left.
+                    val changeLines = if (change != null && change.length * CharWidth.value * scale > innerW.value) 2 else 1
+                    Text(value, style = valueStyle, maxLines = 1)
+                    change?.let { Text(it, style = changeStyle, maxLines = 2) }
+                    Spacer(GlanceModifier.defaultWeight())
+                    Chart(state.values, innerW, innerH - (LabelLine + ValueLine + LabelLine * changeLines) * scale - ChartGap)
+                }
             }
-        } else {
-            Text(value, style = valueStyle, maxLines = 1)
-            change?.let { Text(it, style = changeStyle, maxLines = 1) }
-            Spacer(GlanceModifier.defaultWeight())
-            Chart(state.values, innerW, innerH - TextBlock)
         }
     }
 }
+
+/** About the width of a character of a 12 sp label, to guess when a line wraps. */
+private val CharWidth = 6.6.dp
+private val ChartGap = 4.dp
 
 /** Part of the width the line chart takes in the wide widget. */
 private const val ChartShare = 0.5f
@@ -198,8 +212,6 @@ private const val ChartShare = 0.5f
 /** The line chart's line width. */
 private val ChartLine = 2.5.dp
 
-/** Room the name line takes above the chart. */
-private val NameLine = 20.dp
 
 @Composable
 private fun Chart(values: List<Double>, width: Dp, height: Dp) {

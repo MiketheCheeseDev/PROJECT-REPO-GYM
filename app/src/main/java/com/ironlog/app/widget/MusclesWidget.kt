@@ -80,11 +80,15 @@ fun widgetView(views: FigureViews, intensity: Map<MuscleGroup, Float>, wide: Boo
     }
 }
 
-/** From this width the figure shows both views and the top muscles sit beside it. */
+/** From this width the figure shows both views. */
 private val WideMinWidth = 250.dp
+
+/** From this width the top muscles sit beside the figure instead of the period line above it. */
+private val RowMinWidth = 180.dp
 private val LineGap = 4.dp
 
-private val MusclesSizes = setOf(DpSize(110.dp, 110.dp), DpSize(250.dp, 110.dp))
+/** A 2 by 1 widget gets the row; a 2 by 2 one the figure under the period line (110 x 200). */
+private val MusclesSizes = setOf(DpSize(110.dp, 110.dp), DpSize(180.dp, 110.dp), DpSize(110.dp, 200.dp), DpSize(250.dp, 110.dp))
 
 /** Home screen widget: the body figure as a heat map of the last 7 or 30 days. */
 class MusclesWidget : GlanceAppWidget() {
@@ -130,6 +134,7 @@ fun MusclesContent(intensity: Map<MuscleGroup, Float>, open: Action, options: Mu
         gap = scheme.surfaceContainerHigh.toArgb(),
     )
     val density = context.resources.displayMetrics.density
+    val scale = fontScale()
     val innerW = size.width - WidgetPad * 2
     val innerH = size.height - WidgetPad * 2
 
@@ -143,17 +148,19 @@ fun MusclesContent(intensity: Map<MuscleGroup, Float>, open: Action, options: Mu
     }
 
     WidgetFrame(options.common, open) {
-        if (wide) {
+        if (size.width >= RowMinWidth) {
+            // Names as many as fit under the period line at this font size, at most three.
+            val fit = ((innerH.value - LabelLine.value * scale - LineGap.value) / (BodyLine.value * scale)).toInt().coerceIn(1, 3)
             Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                Figure(innerW.value * FigureShare, innerH.value)
+                Figure(innerW.value * if (wide) FigureShare else NarrowFigureShare, innerH.value)
                 Spacer(GlanceModifier.width(WidgetPad))
                 Column(GlanceModifier.defaultWeight()) {
                     Text(period, style = labelStyle, maxLines = 1)
                     Spacer(GlanceModifier.height(LineGap))
                     if (top.isEmpty()) {
-                        Text(none, style = TextStyle(color = colors.onSurface, fontSize = BodySize), maxLines = 2)
+                        Text(none, style = TextStyle(color = colors.onSurface, fontSize = BodySize), maxLines = 3)
                     }
-                    top.forEach { muscle ->
+                    top.take(fit).forEach { muscle ->
                         Text(
                             muscle.label,
                             style = TextStyle(color = colors.onSurface, fontSize = BodySize, fontWeight = FontWeight.Medium),
@@ -163,9 +170,10 @@ fun MusclesContent(intensity: Map<MuscleGroup, Float>, open: Action, options: Mu
                 }
             }
         } else {
-            Text(if (top.isEmpty()) none else period, GlanceModifier.fillMaxWidth(), style = labelStyle, maxLines = if (top.isEmpty()) 2 else 1)
+            val labelLines = if (top.isEmpty()) 2 else 1
+            Text(if (top.isEmpty()) none else period, GlanceModifier.fillMaxWidth(), style = labelStyle, maxLines = labelLines)
             Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Figure(innerW.value, (innerH - if (top.isEmpty()) LabelLine * 2 else LabelLine).value)
+                Figure(innerW.value, innerH.value - (LabelLine.value * labelLines + LineGap.value) * scale)
             }
         }
     }
@@ -174,5 +182,5 @@ fun MusclesContent(intensity: Map<MuscleGroup, Float>, open: Action, options: Mu
 /** Part of the width the figure takes in the wide widget. */
 private const val FigureShare = 0.55f
 
-/** Room the period line takes above the figure in the small widget. */
-private val LabelLine = 20.dp
+/** Part of the width the one view takes beside the names. */
+private const val NarrowFigureShare = 0.4f
