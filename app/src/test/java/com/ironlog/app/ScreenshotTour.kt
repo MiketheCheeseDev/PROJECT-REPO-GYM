@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -36,6 +37,7 @@ import com.ironlog.app.domain.RecordKind
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -404,6 +406,20 @@ class ScreenshotTour {
         waitForText("Weight unit")
         dialogShot("33-coach-sent")
         rule.onNodeWithText("Close").performClick()
+        // A routine request: its dialog has a text field (CoachDialogsTest shoots it), so the
+        // request goes in through the repository, as the dialog's Build would send it.
+        val tourCoach = ApplicationProvider.getApplicationContext<IronlogApp>().container
+        runBlocking { tourCoach.coach.buildRoutines("4 days, upper/lower, 60 minutes") }
+        waitForText("Two upper and two lower days")
+        shot("35-coach-routines")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Save routine"))
+        rule.onAllNodesWithText("Save routine")[0].performClick()
+        waitForText("Saved")
+        shot("36-coach-routine-saved")
+        // Later shots show the routine list as it was.
+        runBlocking {
+            tourCoach.routines.observeAll().first().filter { it.routine.name == "Upper A" }.forEach { tourCoach.routines.delete(it.routine.id) }
+        }
         rule.onNodeWithContentDescription("Back").performClick()
 
         // With a key saved, Settings can list the models it may use.

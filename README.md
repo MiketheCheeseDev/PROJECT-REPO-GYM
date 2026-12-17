@@ -29,7 +29,10 @@ Targets and coach: during a workout every lift shows a target for today (add wei
 last session, beat your best by a rep, or a 10% deload after a stall), worked out on the phone from
 your last three sessions, and "Fill sets" puts it into the empty sets. The Coach screen (Profile >
 Coach) answers questions like "How much progress did I make?" or "Which lift is stuck?" with
-Google's Gemini, using your own API key.
+Google's Gemini, using your own API key. "Build me a routine" asks it for routines ("4 days,
+upper/lower, 60 minutes, dumbbells only"): each one comes back as a card with its exercises, sets,
+reps, weights and supersets, built only from exercises in your library, and "Save routine" adds it
+at the end of your routines.
 
 Supersets: in a routine or a workout, "Superset with next" in an exercise's menu groups it with the
 one below (any number in a row). Grouped exercises carry a "Superset A" label and an accent bar, and
@@ -61,7 +64,9 @@ question asks you once to agree before anything leaves the phone.
 - **What is sent:** your question, the last 20 messages of the conversation, short instructions for
   the coach, and a text summary of your training (mostly the last 12 weeks: workouts per week, your
   main lifts and records, muscles trained, measurements, goals, ranks, routine names and notes).
-  Coach > menu > "What gets sent" shows the exact summary. Progress photos are never sent.
+  Coach > menu > "What gets sent" shows the exact summary. A routine request also sends the names
+  of the exercises in your library, so the coach can only pick from those. Progress photos are
+  never sent.
 - **To whom:** Google, through the Gemini API, with your own key. Nothing goes to any other server.
 - **Free keys:** on Google's free tier, Google may use what you send to improve its products. On a
   paid (billing enabled) key it does not. Pick the key accordingly.
@@ -72,6 +77,10 @@ question asks you once to agree before anything leaves the phone.
 - **How the key is stored:** encrypted with a key from the Android Keystore, on this phone only. It
   is not in backups you export, not in Android's cloud backup and not moved to a new phone, so add
   it again there. Settings > Coach shows the questions and tokens used this month.
+- **When something goes wrong:** no connection, an answer that takes too long, a key the phone
+  cannot store and a model list that fails each say what happened and offer to try again. A
+  question without an answer stays, and Retry sends it again (a routine request stays a routine
+  request). TalkBack reads each message with who wrote it.
 
 The conversation is stored on the phone and "Start over" deletes it. It is not part of exported
 backups.
@@ -160,12 +169,12 @@ IRONLOG_KEYSTORE_FILE=/path/to/ironlog-release.keystore IRONLOG_KEYSTORE_PASSWOR
 ```
 
 Unit tests cover the calculations, records, stats, goals, ranks, the database migrations, the
-Health Connect sync (against a Health Connect in memory) and the workout flow against a real Room
-database (Robolectric). A screenshot tour taps through every screen with sample data and writes
+Health Connect sync (against a Health Connect in memory), the coach's routines (against a canned
+Gemini answer) and the workout flow against a real Room database (Robolectric). A screenshot tour taps through every screen with sample data and writes
 PNGs to `app/build/screenshots`:
 
 ```bash
-./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTour*' --tests '*WidgetPictureTest*'
+./gradlew testDebugUnitTest -Pscreenshots --tests '*ScreenshotTour*' --tests '*WidgetPictureTest*' --tests '*CoachDialogsTest*' --tests '*PlateCalculatorDialogTest*'
 ```
 
 ## Customizing

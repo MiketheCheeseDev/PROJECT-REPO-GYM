@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ironlog.app.data.settings.Settings
 import com.ironlog.app.ui.coach.ApiKeyDialog
+import com.ironlog.app.ui.coach.BuildRoutineDialog
 import com.ironlog.app.ui.coach.ModelPickerDialog
 import com.ironlog.app.ui.theme.IronlogTheme
 import java.io.File
@@ -72,6 +73,26 @@ class CoachDialogsTest {
     @Test fun noRemoveWithoutAKey() {
         show(hasKey = false)
         rule.onNodeWithText("Remove").assertDoesNotExist()
+    }
+
+    /** Build waits for a wish; the empty field shows an example of one. */
+    @Test fun buildDialogWaitsForAWish() {
+        var wish: String? = null
+        rule.setContent { IronlogTheme(Settings()) { BuildRoutineDialog(onBuild = { wish = it }, onDismiss = {}) } }
+        rule.onNodeWithText("What should it be?").assertExists()
+        rule.onNodeWithText("4 days, upper/lower, 60 minutes, dumbbells only").assertExists()
+        rule.onNodeWithText("Build").assertIsNotEnabled()
+        if (System.getProperty("ironlog.screenshots") == "true") {
+            val dir = File(System.getProperty("ironlog.screenshotDir") ?: "build/screenshots").apply { mkdirs() }
+            rule.waitForIdle()
+            val view = ShadowDialog.getLatestDialog().window!!.decorView
+            val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            rule.runOnUiThread { view.draw(android.graphics.Canvas(image)) }
+            File(dir, "34-coach-build.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        rule.onNodeWithText("4 days, upper/lower, 60 minutes, dumbbells only").performTextInput("3 days, full body")
+        rule.onNodeWithText("Build").performClick()
+        assertEquals("3 days, full body", wish)
     }
 
     @Test fun modelPickerShowsAnyFailure() {

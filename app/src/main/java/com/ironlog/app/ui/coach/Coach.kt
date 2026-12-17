@@ -410,16 +410,7 @@ fun CoachScreen(onBack: () -> Unit) {
             destructive = false,
         )
     }
-    if (showBuild) {
-        TextInputDialog(
-            title = "What should it be?",
-            initial = "",
-            confirmLabel = "Build",
-            placeholder = BuildPlaceholder,
-            onConfirm = ::submitBuild,
-            onDismiss = { showBuild = false },
-        )
-    }
+    if (showBuild) BuildRoutineDialog(onBuild = ::submitBuild, onDismiss = { showBuild = false })
     if (showSent) SentDialog(load = vm::summary, onDismiss = { showSent = false })
     if (confirmClear) {
         ConfirmDialog(
@@ -478,6 +469,19 @@ private fun CoachText(text: String) {
     }
 }
 
+/** "What should it be?": a wish for a routine, sent with [onBuild]. Build waits for a word. */
+@Composable
+fun BuildRoutineDialog(onBuild: (String) -> Unit, onDismiss: () -> Unit) {
+    TextInputDialog(
+        title = "What should it be?",
+        initial = "",
+        confirmLabel = "Build",
+        placeholder = BuildPlaceholder,
+        onConfirm = onBuild,
+        onDismiss = onDismiss,
+    )
+}
+
 /** A routine the coach built: its name, notes, one line per exercise and "Save routine". */
 @Composable
 private fun RoutineProposalCard(
@@ -494,7 +498,7 @@ private fun RoutineProposalCard(
             Text(routine.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(Dimens.s))
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Dimens.xs)) {
             routine.exercises.forEach { e ->
                 Row {
                     if (supersets) {
@@ -541,7 +545,12 @@ private fun ErrorCard(error: CoachError, onRetry: () -> Unit, onKey: () -> Unit,
 @Composable
 private fun UnansweredCard(onRetry: () -> Unit) {
     SurfaceCard {
-        Text("No answer yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "No answer yet.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+        )
         TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) { Text("Retry") }
     }
 }
@@ -575,7 +584,8 @@ private fun SentDialog(load: suspend () -> String, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     "Each question sends the coach's instructions, this summary and your last 20 messages to Google's " +
-                        "Gemini API. Progress photos are never sent.",
+                        "Gemini API. Building a routine also sends the names of the exercises in your library. " +
+                        "Progress photos are never sent.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(Dimens.m))
