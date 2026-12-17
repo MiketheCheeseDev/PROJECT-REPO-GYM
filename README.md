@@ -31,12 +31,18 @@ your last three sessions, and "Fill sets" puts it into the empty sets. The Coach
 Coach) answers questions like "How much progress did I make?" or "Which lift is stuck?" with
 Google's Gemini, using your own API key.
 
+Supersets: in a routine or a workout, "Superset with next" in an exercise's menu groups it with the
+one below (any number in a row). Grouped exercises carry a "Superset A" label and an accent bar, and
+the rest timer starts only after a set of the last exercise in the group. Groups carry over from
+routines to workouts and back, and show in history and the CSV export.
+
 The designs and the decisions behind them are in
 [docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md),
 [docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md),
 [docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md](docs/superpowers/specs/2026-12-14-muscles-goals-motion-design.md),
-[docs/superpowers/specs/2026-12-15-design-pass-design.md](docs/superpowers/specs/2026-12-15-design-pass-design.md) and
-[docs/superpowers/specs/2026-12-15-coach-design.md](docs/superpowers/specs/2026-12-15-coach-design.md).
+[docs/superpowers/specs/2026-12-15-design-pass-design.md](docs/superpowers/specs/2026-12-15-design-pass-design.md),
+[docs/superpowers/specs/2026-12-15-coach-design.md](docs/superpowers/specs/2026-12-15-coach-design.md) and
+[docs/superpowers/specs/2026-12-17-ironlog-1-0-design.md](docs/superpowers/specs/2026-12-17-ironlog-1-0-design.md).
 
 ## Coach and privacy
 
