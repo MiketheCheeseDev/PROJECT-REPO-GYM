@@ -41,6 +41,10 @@ shows this week's workouts (or "2 of 4" with a weekly goal), a dot for each day 
 button: Start the routine that comes after your last one, Open the workout that is running, or Quick
 start. It follows the app's theme and accent and updates when a workout starts or ends.
 
+Health Connect: Settings > Health Connect sends your finished workouts and the body weights you log
+to Health Connect, and brings back weight and body fat from other apps, such as a smart scale's. It
+is off until you switch it on, and works with whatever you allow (see below).
+
 The designs and the decisions behind them are in
 [docs/superpowers/specs/2026-12-14-ironlog-design.md](docs/superpowers/specs/2026-12-14-ironlog-design.md),
 [docs/superpowers/specs/2026-12-14-body-and-stats-design.md](docs/superpowers/specs/2026-12-14-body-and-stats-design.md),
@@ -71,6 +75,31 @@ question asks you once to agree before anything leaves the phone.
 
 The conversation is stored on the phone and "Start over" deletes it. It is not part of exported
 backups.
+
+## Health Connect and privacy
+
+Health Connect is Android's store for health data, on the phone itself. It is built into Android 14
+and newer; on Android 9 to 13 it is an app from the Play Store, and Settings offers the link.
+
+- **Off until you switch it on.** Switching it on opens Health Connect's own permission screen.
+  Ironlog asks to send workouts, send weight, read weight and read body fat; whatever you allow
+  works, and Settings shows what is not allowed with "Allow more".
+- **What goes in:** each finished workout as a strength training session (its name, start, end, and
+  a line per exercise with its sets and best set), and each body weight you log in Ironlog. A
+  workout that is still running is never sent.
+- **What comes back:** weight and body fat that other apps wrote, up to a year back on the first
+  sync. They land in your "Body weight" and "Body fat" measurements (created if missing), marked as
+  imported, so they are never sent back. What Ironlog wrote itself is skipped.
+- **When:** when you open the app and the last sync is more than 15 minutes old, a few seconds after
+  you finish a workout or log a weight while the app is open, and on "Sync now". Never in the
+  background.
+- **Changes and deletes:** a workout or weight you delete in Ironlog is removed from Health Connect
+  at the next sync, and an edited weight is updated. Every record carries Ironlog's id for it, so
+  sending again never makes a duplicate. Turning sync off leaves what is already in Health Connect;
+  Health Connect's own settings can delete it.
+- **Where it goes:** nowhere else. Ironlog sends nothing to a server for this; other apps see the
+  data only if you allow them in Health Connect. What Ironlog remembers about the sync (what it sent,
+  the last sync) is not in exported backups or Android's cloud backup.
 
 ## Install on your phone
 
@@ -129,8 +158,9 @@ IRONLOG_KEYSTORE_FILE=/path/to/ironlog-release.keystore IRONLOG_KEYSTORE_PASSWOR
 ./gradlew testDebugUnitTest
 ```
 
-Unit tests cover the calculations, records, stats, goals, ranks, the database migrations and the
-workout flow against a real Room database (Robolectric). A screenshot tour taps through every screen with sample data and writes
+Unit tests cover the calculations, records, stats, goals, ranks, the database migrations, the
+Health Connect sync (against a Health Connect in memory) and the workout flow against a real Room
+database (Robolectric). A screenshot tour taps through every screen with sample data and writes
 PNGs to `app/build/screenshots`:
 
 ```bash

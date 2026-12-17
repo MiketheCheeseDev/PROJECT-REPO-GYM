@@ -371,6 +371,13 @@ class ScreenshotTour {
         waitForText("Other")
         shot("09c-settings-plates")
         rule.onNodeWithText("Cancel").performClick()
+        // Health Connect against TourApp's fake: switched on, allowed, synced once.
+        rule.onNode(vScroll()).performScrollToNode(hasText("Health Connect keeps this data", substring = true))
+        rule.onNodeWithText("Sync with Health Connect").performClick()
+        waitForText("Last synced")
+        rule.onNode(vScroll()).performScrollToNode(hasText("Health Connect keeps this data", substring = true))
+        rule.mainClock.advanceTimeBy(6_000)
+        shot("09f-settings-health")
         rule.onNode(vScroll()).performScrollToNode(hasText("except what you send to the coach", substring = true))
         shot("09d-settings-coach")
         rule.onNodeWithContentDescription("Back").performClick()
