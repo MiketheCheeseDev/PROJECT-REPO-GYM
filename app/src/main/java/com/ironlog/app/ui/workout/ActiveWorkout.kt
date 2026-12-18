@@ -63,12 +63,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.material.icons.filled.EmojiEvents
 import com.ironlog.app.data.repo.Removed
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.channels.Channel
+import com.ironlog.app.domain.liveRecords
+import com.ironlog.app.domain.RecordKind
+import com.ironlog.app.domain.ExerciseRecords
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -188,6 +195,35 @@ class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) :
 
     val rest: StateFlow<RestState?> = c.restTimer.state
 
+    /** Each exercise's records from earlier workouts; null until loaded. */
+    private val recordsBefore: StateFlow<Map<Long, ExerciseRecords>?> = c.workouts.observeFull(workoutId)
+        .map { w -> w?.let { it.workout.startedAt to it.exercises.map { e -> e.exercise.id }.toSet() } }
+        .distinctUntilChanged()
+        .map { key -> key?.let { (start, ids) -> ids.associateWith { c.workouts.recordsBefore(it, start) } } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** True once a tick can be compared with earlier records. */
+    val recordsReady: StateFlow<Boolean> = recordsBefore.map { it != null }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** The sets that hold a record of this session, and which records. */
+    val liveRecords: StateFlow<Map<Long, List<RecordKind>>> = combine(workout, recordsBefore) { w, before ->
+        if (w == null || before == null) emptyMap() else liveRecordsIn(w, before)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    private fun liveRecordsIn(
+        w: WorkoutWithExercises,
+        before: Map<Long, ExerciseRecords>,
+        changed: WorkoutSetEntity? = null,
+    ): Map<Long, List<RecordKind>> = w.orderedExercises.groupBy { it.exercise.id }.flatMap { (id, entries) ->
+        val sets = entries.flatMap { it.orderedSets }.map { if (it.id == changed?.id) changed else it }
+        liveRecords(entries.first().exercise.type, before[id] ?: ExerciseRecords(), sets).entries
+    }.associate { it.key to it.value }
+
+    private val celebrationMessages = Channel<String>(Channel.CONFLATED)
+
+    /** "New record: heaviest weight", when a ticked set beats a record. */
+    val celebrations: Flow<String> = celebrationMessages.receiveAsFlow()
+
     private val writes = Mutex()
     private fun write(block: suspend () -> Unit) {
         viewModelScope.launch { writes.withLock { block() } }
@@ -260,6 +296,15 @@ class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) :
             if (set.reps == null && reps != null) c.workouts.setReps(set.id, reps)
             if (set.durationSec == null && duration != null) c.workouts.setDuration(set.id, duration)
             c.workouts.setDone(set.id, true)
+        }
+        val w = workout.value
+        val before = recordsBefore.value
+        if (w != null && before != null) {
+            val ticked = set.copy(weightKg = weight, reps = reps, durationSec = duration, done = true)
+            val kinds = liveRecordsIn(w, before, ticked)[set.id].orEmpty()
+            if (kinds.isNotEmpty()) {
+                celebrationMessages.trySend("New record: " + recordNames(kinds))
+            }
         }
         if (!editing && settings.restTimerEnabled && restsAfter(ex)) {
             val seconds = ex.workoutExercise.restSeconds ?: ex.exercise.restSeconds ?: settings.defaultRestSeconds
@@ -367,9 +412,13 @@ fun ActiveWorkoutScreen(
     val previous by vm.previous.collectAsStateWithLifecycle()
     val targets by vm.targets.collectAsStateWithLifecycle()
     val rest by vm.rest.collectAsStateWithLifecycle()
+    val liveRecords by vm.liveRecords.collectAsStateWithLifecycle()
     val settings = LocalSettings.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm) {
+        vm.celebrations.collect { message -> launch { snackbar.showSnackbar(message) } }
+    }
     LaunchedEffect(vm) {
         vm.undo.collect { offer ->
             // A newer removal replaces the offer on screen; each Undo takes back only its own removal.
@@ -533,6 +582,7 @@ fun ActiveWorkoutScreen(
                         onPickExercises(true, "Replace exercise")
                     },
                     onOpenExercise = { onOpenExercise(ex.exercise.id) },
+                    records = liveRecords,
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -654,8 +704,10 @@ private fun ExerciseBlock(
     onPlates: (Double?) -> Unit,
     onReplace: () -> Unit,
     onOpenExercise: () -> Unit,
+    records: Map<Long, List<RecordKind>>,
     modifier: Modifier = Modifier,
 ) {
+    val haptics = LocalHapticFeedback.current
     var menu by remember { mutableStateOf(false) }
     var showTarget by remember { mutableStateOf(false) }
     val type = ex.exercise.type
@@ -778,7 +830,12 @@ private fun ExerciseBlock(
                         onType = { vm.setType(set.id, it) },
                         onDelete = { vm.deleteSet(set.id) },
                         onCopyPrevious = { h -> vm.copyPrevious(set, h) },
-                        onToggle = { vm.toggleDone(ex, set, hints.getOrNull(index), settings)?.let(onError) },
+                        onToggle = {
+                            val error = vm.toggleDone(ex, set, hints.getOrNull(index), settings)
+                            if (error != null) onError(error)
+                            else haptics.performHapticFeedback(if (set.done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                        },
+                        records = records[set.id].orEmpty(),
                     )
                 }
             }
@@ -808,6 +865,21 @@ private fun ExerciseBlock(
 /** "82.5 kg × 8" or "13 reps". */
 fun targetText(target: ProgressionTarget, unit: WeightUnit): String =
     target.weightKg?.let { "${formatWeight(it, unit)} × ${target.reps}" } ?: "${target.reps} reps"
+
+/** "heaviest weight, best est. 1RM" */
+internal fun recordNames(kinds: List<RecordKind>): String = kinds.joinToString { k -> k.label.replaceFirstChar { it.lowercase() } }
+
+/** A small trophy on a set that holds a record of this session. */
+@Composable
+internal fun RecordTrophy(kinds: List<RecordKind>, modifier: Modifier = Modifier) {
+    if (kinds.isEmpty()) return
+    Icon(
+        Icons.Filled.EmojiEvents,
+        contentDescription = "Record: " + recordNames(kinds),
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = modifier.size(14.dp),
+    )
+}
 
 /** The exercise's name (with its superset label); a tap opens its history, charts and records. */
 @Composable
@@ -889,6 +961,7 @@ private fun SetRow(
     onDelete: () -> Unit,
     onCopyPrevious: (SetHint) -> Unit,
     onToggle: () -> Unit,
+    records: List<RecordKind> = emptyList(),
 ) {
     var menu by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
@@ -914,6 +987,7 @@ private fun SetRow(
     ) {
         Box(Modifier.width(ColSet)) {
             SetTypeBadge(set.type, number, Modifier.clickable { menu = true })
+            RecordTrophy(records, Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp))
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 listOf(SetType.WARMUP, SetType.NORMAL, SetType.DROP, SetType.FAILURE).forEach { t ->
                     DropdownMenuItem(

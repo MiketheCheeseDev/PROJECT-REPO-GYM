@@ -89,3 +89,22 @@ fun sessionsOf(history: List<HistorySet>): List<SessionStat> =
             totalReps = sets.filter { it.type != SetType.WARMUP }.sumOf { it.reps ?: 0 },
         )
     }.sortedBy { it.startedAt }
+
+/**
+ * While training: for each record this session beats, the set that holds it, so the row can show a trophy.
+ * The best set of the session holds a record and the first one wins a tie. Like [newRecords], the first
+ * session of an exercise holds none.
+ */
+fun liveRecords(type: ExerciseType, before: ExerciseRecords, sets: List<WorkoutSetEntity>): Map<Long, List<RecordKind>> {
+    if (before.isEmpty) return emptyMap()
+    val held = linkedMapOf<Long, MutableList<RecordKind>>()
+    val perSet = sets.map { it.id to computeRecords(listOf(it)) }
+    for (kind in recordKindsFor(type)) {
+        val best = perSet.mapNotNull { (id, r) -> r.valueOf(kind)?.let { id to it } }
+            .fold(null as Pair<Long, Double>?) { top, next -> if (top == null || next.second > top.second + 1e-9) next else top }
+            ?: continue
+        val old = before.valueOf(kind)
+        if (old == null || best.second > old + 1e-9) held.getOrPut(best.first) { mutableListOf() } += kind
+    }
+    return held
+}

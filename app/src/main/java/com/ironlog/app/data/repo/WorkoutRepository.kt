@@ -10,6 +10,7 @@ import com.ironlog.app.data.db.WorkoutWithExercises
 import com.ironlog.app.data.model.SetType
 import com.ironlog.app.domain.RecordKind
 import com.ironlog.app.domain.SessionSets
+import com.ironlog.app.domain.ExerciseRecords
 import com.ironlog.app.domain.computeRecords
 import com.ironlog.app.domain.linkWithNext
 import com.ironlog.app.domain.newRecords
@@ -276,6 +277,10 @@ class WorkoutRepository(
     }
 
     suspend fun delete(workoutId: Long) = dao.deleteWorkout(workoutId)
+
+    /** An exercise's records from the finished workouts that started before [before]. */
+    suspend fun recordsBefore(exerciseId: Long, before: Long): ExerciseRecords =
+        computeRecords(exerciseDao.historyBefore(exerciseId, before).map { it.set })
 
     /** Records this workout beat, compared with all finished workouts that started before it. */
     suspend fun newRecordsIn(workout: WorkoutWithExercises): List<NewRecord> =
