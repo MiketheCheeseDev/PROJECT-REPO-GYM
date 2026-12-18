@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.ironlog.app.TourApp
+import com.ironlog.app.data.db.WorkoutEntity
 import com.ironlog.app.widget.LAUNCH_EXTRA
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -53,5 +54,13 @@ class WorkoutNotificationTest {
         runBlocking { c.workouts.finish(id) }
         idleUntil { running() == null }
         assertNull(running())
+    }
+
+    @Test fun allowingNotificationsShowsTheRunningWorkoutAtOnce() {
+        val legs = WorkoutEntity(id = 7, name = "Legs", startedAt = 1_000L)
+        WorkoutNotification.onAllowed(app, legs.copy(endedAt = 2_000L))
+        assertNull("a finished workout has no notification", running())
+        WorkoutNotification.onAllowed(app, legs)
+        assertEquals("Legs", running()!!.extras.getString(Notification.EXTRA_TITLE))
     }
 }

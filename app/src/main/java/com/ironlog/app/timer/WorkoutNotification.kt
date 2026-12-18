@@ -64,6 +64,11 @@ object WorkoutNotification {
     }
 
     fun cancel(context: Context) = NotificationManagerCompat.from(context).cancel(ID)
+
+    /** Notifications were just allowed: show the workout on screen at once if it is running. */
+    fun onAllowed(context: Context, workout: WorkoutEntity?) {
+        if (workout != null && workout.endedAt == null) show(context, workout)
+    }
 }
 
 /** Keeps the notification in step with the running workout: started, renamed, finished or discarded. */

@@ -73,6 +73,7 @@ import androidx.compose.material3.SnackbarDuration
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.channels.Channel
+import com.ironlog.app.timer.WorkoutNotification
 import com.ironlog.app.domain.liveRecords
 import com.ironlog.app.domain.RecordKind
 import com.ironlog.app.domain.ExerciseRecords
@@ -465,9 +466,12 @@ fun ActiveWorkoutScreen(
 
     // Ask once for permission to show the rest timer notification.
     val context = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    // Notifications carry the rest timer and the running workout.
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) WorkoutNotification.onAllowed(context, vm.workout.value?.workout)
+    }
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33 && settings.restTimerEnabled &&
+        if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
