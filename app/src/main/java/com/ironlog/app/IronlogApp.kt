@@ -24,6 +24,7 @@ import com.ironlog.app.health.HealthSync
 import com.ironlog.app.timer.RestNotifications
 import com.ironlog.app.timer.RestTimer
 import com.ironlog.app.widget.startWidgetUpdates
+import com.ironlog.app.timer.startWorkoutNotification
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,6 +67,7 @@ open class IronlogApp : Application() {
         container = createContainer()
         RestNotifications.createChannels(this)
         startWidgetUpdates(this, container)
+        startWorkoutNotification(this, container)
         container.health.start(container.appScope)
         container.appScope.launch {
             container.exercises.ensureSeeded()
