@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
@@ -275,6 +276,30 @@ class ScreenshotTour {
         dialogShot("02c-target")
         rule.onNodeWithText("Close").performClick()
 
+        // The exercise's name opens its history, and back again.
+        rule.onAllNodesWithText("Bench Press (Barbell)").onFirst().performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Edit exercise").fetchSemanticsNodes().isNotEmpty() }
+        shot("02d-exercise-from-workout")
+        rule.onNodeWithContentDescription("Back").performClick()
+        waitForText("Finish")
+
+        // Removing an exercise can be undone.
+        rule.onAllNodesWithContentDescription("Exercise options")[0].performClick()
+        rule.onNodeWithText("Remove exercise").performClick()
+        waitForText("Undo")
+        shot("02e-undo")
+        rule.onNodeWithText("Undo").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Bench Press (Barbell)").fetchSemanticsNodes().isNotEmpty() }
+
+        // A set that beats a record gets a trophy, and a message says which record.
+        // The warm-up and set 1 are ticked, so set 2 is the next; its weight is the second "80".
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Untick set").fetchSemanticsNodes().size == 2 }
+        rule.onAllNodesWithText("80")[1].performTextReplacement("90")
+        rule.waitForIdle()
+        rule.onAllNodesWithContentDescription("Tick set")[0].performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("New record", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        shot("02f-record")
+
         // Exercise picker.
         rule.onNode(vScroll()).performScrollToNode(hasText("Add exercises"))
         rule.onNodeWithText("Add exercises").performClick()
@@ -374,7 +399,7 @@ class ScreenshotTour {
         rule.onNodeWithContentDescription("Settings").performClick()
         waitForText("Accent colour")
         shot("09-settings")
-        rule.onNode(vScroll()).performScrollToNode(hasText("Export workouts as CSV"))
+        rule.onNode(vScroll()).performScrollToNode(hasText("Import from Hevy or Strong"))
         shot("09b-settings-data")
         rule.onNodeWithText("Plates you have").performClick()
         waitForText("Other")

@@ -1,5 +1,12 @@
 package com.ironlog.app.ui.profile
 
+import androidx.compose.material.icons.outlined.History
+import com.ironlog.app.data.backup.previewText
+import com.ironlog.app.data.backup.parseHistory
+import com.ironlog.app.data.backup.ImportedHistory
+import com.ironlog.app.data.backup.ImportPreview
+import com.ironlog.app.data.backup.ImportException
+import com.ironlog.app.data.backup.HistoryImporter
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -293,6 +300,38 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    /** Reads a Hevy or Strong export; weights without a unit in the file are read in [unit]. */
+    suspend fun readHistory(context: android.content.Context, uri: Uri, unit: WeightUnit): HistoryRead = withContext(Dispatchers.IO) {
+        try {
+            val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+                ?: return@withContext HistoryRead.Failed("Could not read the file")
+            val history = parseHistory(text, unit)
+            val preview = HistoryImporter(c.database).preview(history)
+            if (preview.workouts == 0) {
+                val n = preview.alreadyHere
+                HistoryRead.Failed(
+                    if (n == 0) "The file has no workouts"
+                    else "Nothing new to import: the ${if (n == 1) "1 workout" else "$n workouts"} in the file ${if (n == 1) "is" else "are"} already here",
+                )
+            } else {
+                HistoryRead.Ready(history, preview)
+            }
+        } catch (e: ImportException) {
+            HistoryRead.Failed(e.message ?: "Not a Hevy or Strong export")
+        } catch (e: Exception) {
+            HistoryRead.Failed("Import failed: ${e.message ?: "unknown error"}")
+        }
+    }
+
+    suspend fun importHistory(history: ImportedHistory): String = withContext(Dispatchers.IO) {
+        try {
+            val n = HistoryImporter(c.database).import(history)
+            "Imported ${if (n == 1) "1 workout" else "$n workouts"} from ${history.source.label}"
+        } catch (e: Exception) {
+            "Import failed: ${e.message ?: "unknown error"}"
+        }
+    }
+
     suspend fun import(context: android.content.Context, uri: Uri): String = withContext(Dispatchers.IO) {
         try {
             val input = context.contentResolver.openInputStream(uri) ?: return@withContext "Could not read the file"
@@ -305,6 +344,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
             "Restore failed: ${e.message ?: "unknown error"}"
         }
     }
+}
+
+/** A picked Hevy or Strong file: ready to import with its preview, or why it cannot be. */
+sealed interface HistoryRead {
+    data class Ready(val history: ImportedHistory, val preview: ImportPreview) : HistoryRead
+    data class Failed(val message: String) : HistoryRead
 }
 
 private fun BackupSummary.describe(): String = buildList {
@@ -340,6 +385,15 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) pendingImport = uri
+    }
+    var pendingHistory by remember { mutableStateOf<HistoryRead.Ready?>(null) }
+    val historyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launchUi {
+            when (val read = vm.readHistory(context, uri, settings.unit)) {
+                is HistoryRead.Ready -> pendingHistory = read
+                is HistoryRead.Failed -> snackbar.showSnackbar(read.message)
+            }
+        }
     }
 
     Scaffold(
@@ -498,6 +552,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
                 modifier = Modifier.clickable { csvLauncher.launch("ironlog-workouts-${LocalDate.now()}.csv") },
             )
+            ListItem(
+                headlineContent = { Text("Import from Hevy or Strong") },
+                supportingContent = { Text("Adds the workouts from their CSV export. Nothing here is replaced.") },
+                leadingContent = { Icon(Icons.Outlined.History, contentDescription = null) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.clickable {
+                    historyLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
+                },
+            )
 
             HealthSettingsSection(inset, snackbar)
 
@@ -543,6 +606,15 @@ fun SettingsScreen(onBack: () -> Unit) {
             current = settings.platesFor(settings.unit),
             onSave = { vm.setPlates(settings.unit, it) },
             onDismiss = { editPlates = false },
+        )
+    }
+    pendingHistory?.let { read ->
+        ConfirmDialog(
+            title = "Import from ${read.preview.source.label}?",
+            text = previewText(read.preview, read.history.assumedUnit),
+            confirmLabel = "Import",
+            onConfirm = { scope.launchUi { snackbar.showSnackbar(vm.importHistory(read.history)) } },
+            onDismiss = { pendingHistory = null },
         )
     }
     pendingImport?.let { uri ->

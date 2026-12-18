@@ -39,6 +39,17 @@ one below (any number in a row). Grouped exercises carry a "Superset A" label an
 the rest timer starts only after a set of the last exercise in the group. Groups carry over from
 routines to workouts and back, and show in history and the CSV export.
 
+While training: a set that beats a record gets a trophy the moment you tick it, and a short message
+names the record ("New record: heaviest weight"). Ticking a set gives a light vibration. Removing an
+exercise or deleting a set shows Undo, which puts back exactly what was there, supersets included.
+Tapping an exercise's name opens its history, charts and records. While a workout runs, a quiet
+notification shows its name and time and leads back to it.
+
+Coming from Hevy or Strong: Settings > Import from Hevy or Strong reads their CSV export (Hevy:
+Settings > Export & Import Data; Strong: Settings > Export data). It shows what it found before
+writing anything, matches exercises by name, adds the ones it does not know with the muscle Other,
+and skips workouts that are already in the app, so importing the same file twice is harmless.
+
 Home screen widgets: five of them, under Ironlog in the launcher's widget list, or added from
 Settings > Home screen widgets.
 
