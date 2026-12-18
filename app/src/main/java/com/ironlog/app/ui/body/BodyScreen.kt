@@ -353,7 +353,7 @@ private fun MeasurementsTab(
         }
         if (!reorder) {
             item {
-                OutlinedButton(onClick = onAddTypes, modifier = Modifier.fillMaxWidth().padding(top = Dimens.s)) {
+                OutlinedButton(onClick = onAddTypes, modifier = Modifier.padding(top = Dimens.s)) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.padding(end = Dimens.s))
                     Text("Add measurements")
                 }

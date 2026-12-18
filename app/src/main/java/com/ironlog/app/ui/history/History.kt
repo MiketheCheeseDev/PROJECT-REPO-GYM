@@ -86,6 +86,8 @@ import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.ironlog.app.ui.components.dayAndClock
+import com.ironlog.app.ui.components.rememberIs24Hour
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -97,7 +99,6 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
 }
 
 private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy")
-private val dayTimeFormat = DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm")
 
 private fun monthOf(millis: Long): YearMonth = YearMonth.from(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
@@ -141,7 +142,7 @@ private fun WorkoutCard(w: WorkoutWithExercises, onClick: () -> Unit) {
         Column(Modifier.padding(Dimens.l)) {
             Text(w.workout.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                formatDate(w.workout.startedAt, dayTimeFormat),
+                dayAndClock(w.workout.startedAt, rememberIs24Hour()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -258,7 +259,7 @@ fun WorkoutDetailScreen(
                     }
                     Text(w.workout.name, style = MaterialTheme.typography.titleLarge)
                     Text(
-                        formatDate(w.workout.startedAt, dayTimeFormat),
+                        dayAndClock(w.workout.startedAt, rememberIs24Hour()),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

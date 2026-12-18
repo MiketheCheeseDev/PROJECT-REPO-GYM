@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -62,6 +63,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import com.ironlog.app.data.repo.Removed
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.channels.Channel
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -149,6 +156,9 @@ import kotlinx.coroutines.sync.withLock
 /** Values shown greyed in an empty field and used when the set is ticked without typing. */
 data class SetHint(val weightKg: Double?, val reps: Int?, val durationSec: Int?)
 
+/** Something just removed from the workout, with what it takes to put it back. */
+data class UndoOffer(val message: String, val removed: Removed)
+
 class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) : ViewModel() {
     /** Null until loaded; then null again means the workout was deleted. */
     val workout: StateFlow<WorkoutWithExercises?> =
@@ -200,14 +210,26 @@ class ActiveWorkoutViewModel(private val c: AppContainer, val workoutId: Long) :
     fun setReps(setId: Long, reps: Int?) = write { c.workouts.setReps(setId, reps) }
     fun setDuration(setId: Long, sec: Int?) = write { c.workouts.setDuration(setId, sec) }
     fun setType(setId: Long, type: SetType) = write { c.workouts.setType(setId, type) }
-    fun deleteSet(setId: Long) = write { c.workouts.deleteSet(setId) }
+    fun deleteSet(setId: Long) = write {
+        c.workouts.deleteSetForUndo(setId)?.let { undoOffers.trySend(UndoOffer("Set deleted", it)) }
+    }
     fun addSet(workoutExerciseId: Long) = write { c.workouts.addSet(workoutExerciseId) }
     fun rename(name: String) = write { c.workouts.setWorkoutName(workoutId, name) }
     fun setNotes(text: String) = write { c.workouts.setWorkoutNotes(workoutId, text) }
     fun setExerciseNotes(id: Long, text: String) = write { c.workouts.setExerciseNotes(id, text) }
     fun setExerciseRest(id: Long, sec: Int?) = write { c.workouts.setExerciseRest(id, sec) }
     fun move(id: Long, delta: Int) = write { c.workouts.moveExercise(workoutId, id, delta) }
-    fun remove(id: Long) = write { c.workouts.removeExercise(workoutId, id) }
+    fun remove(id: Long) = write {
+        val name = workout.value?.exercises?.firstOrNull { it.workoutExercise.id == id }?.exercise?.name ?: "Exercise"
+        c.workouts.removeExerciseForUndo(workoutId, id)?.let { undoOffers.trySend(UndoOffer("$name removed", it)) }
+    }
+
+    private val undoOffers = Channel<UndoOffer>(Channel.CONFLATED)
+
+    /** The last removal the user can take back. */
+    val undo: Flow<UndoOffer> = undoOffers.receiveAsFlow()
+
+    fun undo(offer: UndoOffer) = write { c.workouts.restore(offer.removed) }
     fun linkWithNext(id: Long) = write { c.workouts.linkSupersetWithNext(workoutId, id) }
     fun unlinkSuperset(id: Long) = write { c.workouts.unlinkSuperset(workoutId, id) }
 
@@ -338,6 +360,7 @@ fun ActiveWorkoutScreen(
     onFinished: (Long) -> Unit,
     onSaved: () -> Unit,
     onDiscarded: () -> Unit,
+    onOpenExercise: (Long) -> Unit,
 ) {
     val vm = appViewModel { ActiveWorkoutViewModel(it, workoutId) }
     val workout by vm.workout.collectAsStateWithLifecycle()
@@ -347,6 +370,16 @@ fun ActiveWorkoutScreen(
     val settings = LocalSettings.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm) {
+        vm.undo.collect { offer ->
+            // A newer removal replaces the offer on screen; each Undo takes back only its own removal.
+            snackbar.currentSnackbarData?.dismiss()
+            launch {
+                val result = snackbar.showSnackbar(offer.message, actionLabel = "Undo", duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) vm.undo(offer)
+            }
+        }
+    }
 
     var closing by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -499,6 +532,7 @@ fun ActiveWorkoutScreen(
                         vm.pendingReplace = ex.workoutExercise.id
                         onPickExercises(true, "Replace exercise")
                     },
+                    onOpenExercise = { onOpenExercise(ex.exercise.id) },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -619,6 +653,7 @@ private fun ExerciseBlock(
     onRest: () -> Unit,
     onPlates: (Double?) -> Unit,
     onReplace: () -> Unit,
+    onOpenExercise: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -639,14 +674,7 @@ private fun ExerciseBlock(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = Dimens.m),
             ) {
-                Column(Modifier.weight(1f)) {
-                    superset?.let { SupersetLabel(it) }
-                    Text(
-                        ex.exercise.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                ExerciseTitle(ex.exercise.name, superset, onOpen = onOpenExercise, modifier = Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Exercise options") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -780,6 +808,22 @@ private fun ExerciseBlock(
 /** "82.5 kg × 8" or "13 reps". */
 fun targetText(target: ProgressionTarget, unit: WeightUnit): String =
     target.weightKg?.let { "${formatWeight(it, unit)} × ${target.reps}" } ?: "${target.reps} reps"
+
+/** The exercise's name (with its superset label); a tap opens its history, charts and records. */
+@Composable
+internal fun ExerciseTitle(name: String, superset: String?, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClickLabel = "Show history", onClick = onOpen)
+            .heightIn(min = 48.dp)
+            .padding(vertical = Dimens.xs),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        superset?.let { SupersetLabel(it) }
+        Text(name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    }
+}
 
 /** Today's target under the exercise name, styled like the rest-time row below it; tap for why. */
 @Composable

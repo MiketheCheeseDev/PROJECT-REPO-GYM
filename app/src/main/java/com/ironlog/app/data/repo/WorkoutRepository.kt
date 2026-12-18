@@ -181,6 +181,37 @@ class WorkoutRepository(
         keepSupersetsValid(workoutId)
     }
 
+    /** Deletes a set and returns what [restore] needs to put it back. */
+    suspend fun deleteSetForUndo(setId: Long): Removed? = db.withTransaction {
+        val set = dao.getSet(setId) ?: return@withTransaction null
+        val workoutId = dao.getExercise(set.workoutExerciseId)?.workoutId ?: return@withTransaction null
+        dao.deleteSet(setId)
+        Removed(workoutId, exercises = emptyList(), sets = listOf(set))
+    }
+
+    /** Removes an exercise with its sets and returns what [restore] needs to put it back, supersets included. */
+    suspend fun removeExerciseForUndo(workoutId: Long, workoutExerciseId: Long): Removed? = db.withTransaction {
+        val before = dao.exercisesOf(workoutId)
+        if (before.none { it.id == workoutExerciseId }) return@withTransaction null
+        val sets = dao.setsOf(workoutExerciseId)
+        dao.deleteExercise(workoutExerciseId)
+        keepSupersetsValid(workoutId)
+        Removed(workoutId, exercises = before, sets = sets)
+    }
+
+    /** Puts back what a removal took away, with the same ids, order and supersets. Does nothing if the workout is gone. */
+    suspend fun restore(removed: Removed) = db.withTransaction {
+        if (dao.get(removed.workoutId) == null) return@withTransaction
+        val present = dao.exercisesOf(removed.workoutId).associateBy { it.id }
+        removed.exercises.filter { it.id !in present }.forEach { dao.insertExercise(it) }
+        val back = removed.exercises.filter { it.id in present }.map { old -> present.getValue(old.id).copy(supersetId = old.supersetId) }
+        if (back.isNotEmpty()) dao.updateExercises(back)
+        val exerciseIds = dao.exercisesOf(removed.workoutId).map { it.id }.toSet()
+        val sets = removed.sets.filter { it.workoutExerciseId in exerciseIds && dao.getSet(it.id) == null }
+        if (sets.isNotEmpty()) dao.insertSets(sets)
+        keepSupersetsValid(removed.workoutId)
+    }
+
     /** Puts an exercise and the next one into one superset (joining their supersets if they have one). */
     suspend fun linkSupersetWithNext(workoutId: Long, workoutExerciseId: Long) =
         changeSupersets(workoutId, workoutExerciseId, ::linkWithNext)
@@ -269,3 +300,10 @@ class WorkoutRepository(
         const val MAX_AUTO_SETS = 10
     }
 }
+
+/** Rows a removal took away from a workout, for undo. [exercises] is the whole list as it was, to restore supersets. */
+data class Removed(
+    val workoutId: Long,
+    val exercises: List<WorkoutExerciseEntity>,
+    val sets: List<WorkoutSetEntity>,
+)

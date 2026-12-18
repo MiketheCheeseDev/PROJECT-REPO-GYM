@@ -268,6 +268,7 @@ fun IronlogNavHost(
                     },
                     onSaved = { navController.popBackStack() },
                     onDiscarded = { navController.popBackStack() },
+                    onOpenExercise = { navController.navigate(ExerciseDetailRoute(it)) },
                 )
             }
             composable<WorkoutDetailRoute> { backStack ->

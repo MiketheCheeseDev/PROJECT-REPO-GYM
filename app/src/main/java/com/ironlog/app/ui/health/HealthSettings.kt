@@ -49,7 +49,9 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
+import java.util.Locale
+import com.ironlog.app.ui.components.formatClock
+import com.ironlog.app.ui.components.rememberIs24Hour
 
 class HealthSettingsViewModel(private val c: AppContainer) : ViewModel() {
     private val gateway = c.health.gateway
@@ -92,6 +94,7 @@ fun HealthSettingsSection(inset: Modifier, snackbar: SnackbarHostState) {
     val vm = appViewModel { HealthSettingsViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val is24Hour = rememberIs24Hour()
     val scope = rememberCoroutineScope()
     var triedToSwitchOn by remember { mutableStateOf(false) }
     var turningOn by remember { mutableStateOf(false) }
@@ -136,7 +139,7 @@ fun HealthSettingsSection(inset: Modifier, snackbar: SnackbarHostState) {
         SettingsRow(
             icon = Icons.Outlined.Sync,
             title = "Sync now",
-            subtitle = state?.let { lastSyncText(it, System.currentTimeMillis()) }.orEmpty(),
+            subtitle = state?.let { lastSyncText(it, System.currentTimeMillis(), is24Hour = is24Hour) }.orEmpty(),
             onClick = { scope.launchUi { snackbar.showSnackbar(vm.syncNow()) } },
         )
         vm.granted?.let { granted ->
@@ -182,15 +185,21 @@ private fun openHealthConnectInStore(context: Context) {
 }
 
 /** "Last synced today at 18:05", "Not synced yet" or the last error. */
-fun lastSyncText(state: HealthState, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+fun lastSyncText(
+    state: HealthState,
+    now: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+    is24Hour: Boolean = true,
+    locale: Locale = Locale.getDefault(),
+): String {
     state.lastError?.let { return "Last sync failed: $it" }
     val at = state.lastSyncAt ?: return "Not synced yet"
     val time = Instant.ofEpochMilli(at).atZone(zone)
-    val clock = time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+    val clock = formatClock(at, is24Hour, zone, locale)
     return if (time.toLocalDate() == LocalDate.ofInstant(Instant.ofEpochMilli(now), zone)) {
         "Last synced today at $clock"
     } else {
-        "Last synced on ${time.format(DateTimeFormatter.ofPattern("d MMM"))} at $clock"
+        "Last synced on ${time.format(DateTimeFormatter.ofPattern("d MMM", locale))} at $clock"
     }
 }
 
